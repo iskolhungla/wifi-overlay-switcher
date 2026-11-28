@@ -203,6 +203,7 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.btnDetailCopyAll).setOnClickListener { copyAllDetailFields() }
         view.findViewById<View>(R.id.btnSettings).setOnClickListener { showSettings() }
         view.findViewById<View>(R.id.btnHistory).setOnClickListener { showHistory(null) }
+        applyScanUiVisibility()
         view.findViewById<View>(R.id.btnScanFast).setOnClickListener { triggerScan(AppSettings.ScanMode.FAST) }
         view.findViewById<View>(R.id.btnScanNormal).setOnClickListener { triggerScan(AppSettings.ScanMode.NORMAL) }
         view.findViewById<View>(R.id.btnScanDeep).setOnClickListener { triggerScan(AppSettings.ScanMode.DEEP) }
@@ -245,6 +246,7 @@ class OverlayService : Service() {
             }
             AppSettings.setConnectMode(this, mode)
             updateWarning()
+            applyScanUiVisibility()
         }
 
         val cbConnectionLog = view.findViewById<android.widget.CheckBox>(R.id.cbConnectionLog)
@@ -405,7 +407,34 @@ class OverlayService : Service() {
     @Volatile
     private var settleUntil = 0L
 
+    /** Подсвечивает кнопку режима сканирования, который запущен (или запускался последним). */
+    private fun highlightScanMode(mode: AppSettings.ScanMode) {
+        val view = overlayView ?: return
+        listOf(
+            R.id.btnScanFast to AppSettings.ScanMode.FAST,
+            R.id.btnScanNormal to AppSettings.ScanMode.NORMAL,
+            R.id.btnScanDeep to AppSettings.ScanMode.DEEP
+        ).forEach { (id, m) ->
+            val b = view.findViewById<Button>(id)
+            val active = m == mode
+            b.setBackgroundColor(if (active) 0x55FFFFFF else 0x00000000)
+            b.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+    }
+
+    /**
+     * Режимы сканирования (start-scan, iw) работают только с root/привилегированной установкой.
+     * В безрутовых режимах подключения кнопки и их настройки скрываем.
+     */
+    private fun applyScanUiVisibility() {
+        val view = overlayView ?: return
+        val rootMode = AppSettings.getConnectMode(this) == AppSettings.ConnectMode.PRIVILEGED
+        view.findViewById<View>(R.id.scanModeRow).visibility = if (rootMode) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.scanSettingsGroup).visibility = if (rootMode) View.VISIBLE else View.GONE
+    }
+
     private fun triggerScan(mode: AppSettings.ScanMode = AppSettings.getScanMode(this)) {
+        highlightScanMode(mode)
         setStatus(getString(R.string.scanning))
         setBusy(true)
         mainHandler.removeCallbacks(fallbackRefreshRunnable)

@@ -1,8 +1,14 @@
 package com.iskol.wifioverlay
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.net.wifi.SupplicantState
+import android.os.Handler
+import android.os.Looper
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -19,8 +25,12 @@ import androidx.core.app.NotificationCompat
  * зарегистрированным приёмникам из живого процесса. Поэтому нужен отдельный
  * постоянно работающий сервис, не связанный с показом самого оверлея.
  *
- * Запускается/останавливается вместе с настройкой "Вести журнал подключений",
- * плюс автозапуск при перезагрузке (см. BootReceiver), если настройка включена.
+ * Работает всегда (история подключений), автозапуск при перезагрузке (см. BootReceiver).
+ *
+ * Уведомление показывает текущую сеть: заголовок «WiFi overlay - <сеть>», вторая строка —
+ * «IP, channel N, скорость». Обновляется ТОЛЬКО по событиям (смена состояния WiFi, включение
+ * экрана) с задержкой на «устаканивание» — никакого опроса по таймеру, батарею не тратит.
+ * Нажатие на уведомление открывает оверлей.
  */
 class WifiLogService : Service() {
 
@@ -43,6 +53,21 @@ class WifiLogService : Service() {
     }
 
     private val receiver = WifiStateReceiver()
+    private val handler = Handler(Looper.getMainLooper())
+    private val updateRunnable = Runnable { Thread { updateNotification() }.start() }
+
+    private val infoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            scheduleUpdate()
+        }
+    }
+
+    /** Два обновления: быстрое (после смены сети) и повторное — скорость линка устанавливается не сразу. */
+    private fun scheduleUpdate() {
+        handler.removeCallbacks(updateRunnable)
+        handler.postDelayed(updateRunnable, 1500)
+        handler.postDelayed(updateRunnable, 6000)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,13 +76,19 @@ class WifiLogService : Service() {
         RootShell.init(this)
         startForegroundNotification()
         registerReceiver(receiver, IntentFilter(WifiManager.NETWORK_STATE_CHANGED_ACTION))
+        registerReceiver(infoReceiver, IntentFilter().apply {
+            addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(Intent.ACTION_SCREEN_ON)
+        })
+        scheduleUpdate()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         return START_STICKY
     }
 
-    private fun startForegroundNotification() {
+    private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID, getString(R.string.log_channel_name),
@@ -65,13 +96,29 @@ class WifiLogService : Service() {
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.log_notification_title))
+    }
+
+    private fun buildNotification(title: String, text: String): Notification {
+        val tap = PendingIntent.getActivity(
+            this, 1,
+            Intent(this, ShowOverlayActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
             .setSmallIcon(R.drawable.ic_wifi_tile)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setContentIntent(tap)
             .build()
+    }
 
+    private fun startForegroundNotification() {
+        ensureChannel()
+        val notification = buildNotification(getString(R.string.app_name), "…")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -79,10 +126,49 @@ class WifiLogService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun updateNotification() {
+        var title = getString(R.string.app_name) + " - " + getString(R.string.notif_not_connected)
+        var text = ""
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val info = wm.connectionInfo
+            val connected = info != null && info.networkId != -1 &&
+                info.supplicantState == SupplicantState.COMPLETED
+            if (connected) {
+                var ssid = info.ssid?.trim('"') ?: ""
+                if (ssid.isBlank() || ssid == "<unknown ssid>") {
+                    ssid = RootWifiControl.currentSsid() ?: ""
+                }
+                title = getString(R.string.app_name) + " - " +
+                    ssid.ifBlank { getString(R.string.notif_unknown_network) }
+
+                val parts = mutableListOf<String>()
+                val ip = info.ipAddress
+                if (ip != 0) {
+                    parts += "${ip and 0xff}.${(ip shr 8) and 0xff}.${(ip shr 16) and 0xff}.${(ip shr 24) and 0xff}"
+                }
+                if (info.frequency > 0) parts += "channel ${NetworkAdapter.frequencyToChannel(info.frequency)}"
+                if (info.linkSpeed > 0) parts += "${info.linkSpeed} Мбит/с"
+                text = parts.joinToString(", ")
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(title, text))
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(updateRunnable)
         try {
             unregisterReceiver(receiver)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(infoReceiver)
         } catch (_: Exception) {
         }
     }

@@ -61,6 +61,7 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/scanModeRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal">
@@ -332,6 +333,12 @@
             android:text="@string/settings_debug_dump"
             android:textColor="#FFFFFF" />
 
+        <LinearLayout
+            android:id="@+id/scanSettingsGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -390,6 +397,7 @@
             android:singleLine="true"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"

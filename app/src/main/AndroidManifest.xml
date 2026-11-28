@@ -52,6 +52,14 @@
         </activity>
 
         <activity
+            android:name=".ShowOverlayActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Transparent"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="" />
+
+        <activity
             android:name=".PermissionSetupActivity"
             android:exported="false"
             android:theme="@style/Theme.WifiOverlay" />
