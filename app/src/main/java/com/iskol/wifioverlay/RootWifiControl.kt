@@ -43,7 +43,8 @@ object RootWifiControl {
 
     /** Просит систему запустить реальное сканирование (`cmd wifi start-scan` разрешён под shell). */
     fun startScanShell() {
-        RootShell.execAsUid(SHELL_UID, "cmd wifi start-scan", 5000)
+        // start-scan по природе возвращает пустой вывод — повтор «при пустом ответе» не нужен.
+        RootShell.execAsUid(SHELL_UID, "cmd wifi start-scan", 5000, retryOnEmpty = false)
     }
 
     fun currentSsid(): String? {

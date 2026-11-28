@@ -70,7 +70,7 @@ object RootShell {
     }
 
     /** Псевдо-интерактивная su-сессия от имени указанного uid (для uid=2000 — "shell"). */
-    fun execAsUid(uid: Int, command: String, timeoutMs: Long = 8000): String {
+    fun execAsUid(uid: Int, command: String, timeoutMs: Long = 8000, retryOnEmpty: Boolean = true): String {
         val queuedAt = System.currentTimeMillis()
         if (!suLock.tryLock(40, TimeUnit.SECONDS)) {
             timingLog("[$command] SKIPPED: su queue busy >40s")
@@ -84,7 +84,7 @@ object RootShell {
             timingLog("[$command] waited=${waited}ms took=${took}ms len=${out.length}")
             // Холодный старт: если ответ пустой ИЗ-ЗА БЫСТРОГО сбоя (не таймаута), повторяем один раз
             // с тем же таймаутом. Медленный пустой ответ не повторяем — это только удваивало зависание.
-            if (out.isBlank() && took < timeoutMs / 2) {
+            if (retryOnEmpty && out.isBlank() && took < timeoutMs / 2) {
                 val t1 = System.currentTimeMillis()
                 out = execAsUidOnce(uid, command, timeoutMs)
                 took = System.currentTimeMillis() - t1

@@ -78,7 +78,7 @@ class OverlayService : Service() {
         startForegroundNotification()
         registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
         showOverlay()
-        triggerScan()
+        // Сканирование запускает onStartCommand (он вызывается сразу после onCreate) — дубль не нужен.
         Thread { importSystemSavedPasswords() }.start()
     }
 
@@ -485,7 +485,7 @@ class OverlayService : Service() {
         }
 
         val waitMs = AppSettings.getScanWaitSeconds(this) * 1000L +
-            if (mode == AppSettings.ScanMode.DEEP) 2000L else 0L
+            if (mode == AppSettings.ScanMode.DEEP) 3000L else 0L
         settleUntil = System.currentTimeMillis() + waitMs
         startCountdown(waitMs)
 
@@ -494,11 +494,12 @@ class OverlayService : Service() {
             wifiManager.startScan()
         } catch (_: Exception) {
         }
-        Thread {
-            RootWifiControl.startScanShell()
-            // Глубоко: дополнительно просим драйвер просканировать все каналы напрямую.
-            if (mode == AppSettings.ScanMode.DEEP) IwScanReader.trigger()
-        }.start()
+        Thread { RootWifiControl.startScanShell() }.start()
+        if (mode == AppSettings.ScanMode.DEEP) {
+            // Глубоко: второй проход напрямую через драйвер — ПОСЛЕ окончания системного (≈2,5 с),
+            // иначе два скана мешают друг другу (iw отвечает «busy» или обрывает первый).
+            mainHandler.postDelayed({ Thread { IwScanReader.trigger() }.start() }, 2500)
+        }
 
         mainHandler.postDelayed(fallbackRefreshRunnable, waitMs)
     }

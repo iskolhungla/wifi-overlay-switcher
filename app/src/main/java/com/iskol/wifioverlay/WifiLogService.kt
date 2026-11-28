@@ -136,53 +136,46 @@ class WifiLogService : Service() {
         var title = getString(R.string.notif_not_connected_title)
         var text = ""
         try {
+            // «Подключён?» определяем по ConnectivityManager (есть Wi-Fi сеть с IPv4-адресом):
+            // WifiInfo из WifiManager скрывает SSID и networkId как геоданные и даёт ложное «не подключен».
+            val cm = getSystemService(ConnectivityManager::class.java)
+            var ipStr: String? = null
+            var ti: WifiInfo? = null
+            for (n in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(n) ?: continue
+                if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+                ipStr = cm.getLinkProperties(n)?.linkAddresses
+                    ?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress
+                ti = caps.transportInfo as? WifiInfo
+                if (ipStr != null) break
+            }
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             val info = wm.connectionInfo
-            val connected = info != null && info.networkId != -1 &&
-                info.supplicantState == SupplicantState.COMPLETED
+            val connected = ipStr != null
+
             if (connected) {
-                var ssid = info.ssid?.trim('"') ?: ""
+                var ssid = (info?.ssid ?: ti?.ssid ?: "").trim('"')
                 if (ssid.isBlank() || ssid == "<unknown ssid>") {
                     ssid = RootWifiControl.currentSsid() ?: ""
                 }
                 title = ssid.ifBlank { getString(R.string.notif_unknown_network) }
 
-                // Основной источник — WifiInfo; запасной — ConnectivityManager (LinkProperties и
-                // WifiInfo из NetworkCapabilities), если система отдала нули.
-                var ipStr: String? = null
-                var freq = info.frequency
-                var speed = info.linkSpeed
-                val ipInt = info.ipAddress
-                if (ipInt != 0) {
-                    ipStr = "${ipInt and 0xff}.${(ipInt shr 8) and 0xff}.${(ipInt shr 16) and 0xff}.${(ipInt shr 24) and 0xff}"
-                }
-                try {
-                    val cm = getSystemService(ConnectivityManager::class.java)
-                    for (n in cm.allNetworks) {
-                        val caps = cm.getNetworkCapabilities(n) ?: continue
-                        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
-                        if (ipStr == null) {
-                            ipStr = cm.getLinkProperties(n)?.linkAddresses
-                                ?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress
-                        }
-                        val ti = caps.transportInfo as? WifiInfo
-                        if (ti != null) {
-                            if (freq <= 0) freq = ti.frequency
-                            if (speed <= 0) speed = ti.linkSpeed
-                        }
-                        break
-                    }
-                } catch (_: Exception) {
-                }
+                var freq = info?.frequency ?: -1
+                var speed = info?.linkSpeed ?: -1
+                if (freq <= 0) freq = ti?.frequency ?: -1
+                if (speed <= 0) speed = ti?.linkSpeed ?: -1
 
                 val parts = mutableListOf<String>()
                 ipStr?.let { parts += it }
                 if (freq > 0) parts += "channel ${NetworkAdapter.frequencyToChannel(freq)}"
                 if (speed > 0) parts += "$speed Мбит/с"
                 text = parts.joinToString(", ")
-                RootShell.timingLog("[notif] ssid=$ssid ip=$ipStr freq=$freq speed=$speed")
+                RootShell.timingLog("[notif] connected ssid=$ssid ip=$ipStr freq=$freq speed=$speed")
+            } else {
+                RootShell.timingLog("[notif] not connected: no wifi network with IPv4 (info.networkId=${info?.networkId} state=${info?.supplicantState})")
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            RootShell.timingLog("[notif] error: ${e.message}")
         }
         try {
             getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification(title, text))
