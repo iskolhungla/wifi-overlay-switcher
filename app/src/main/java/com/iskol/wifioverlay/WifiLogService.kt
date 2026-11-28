@@ -6,7 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.wifi.SupplicantState
+import android.net.wifi.WifiInfo
+import java.net.Inet4Address
 import android.os.Handler
 import android.os.Looper
 import android.content.Context
@@ -128,7 +132,8 @@ class WifiLogService : Service() {
 
     @Suppress("DEPRECATION")
     private fun updateNotification() {
-        var title = getString(R.string.app_name) + " - " + getString(R.string.notif_not_connected)
+        // Название приложения система и так показывает строкой выше — в заголовке только сеть.
+        var title = getString(R.string.notif_not_connected_title)
         var text = ""
         try {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -140,17 +145,42 @@ class WifiLogService : Service() {
                 if (ssid.isBlank() || ssid == "<unknown ssid>") {
                     ssid = RootWifiControl.currentSsid() ?: ""
                 }
-                title = getString(R.string.app_name) + " - " +
-                    ssid.ifBlank { getString(R.string.notif_unknown_network) }
+                title = ssid.ifBlank { getString(R.string.notif_unknown_network) }
+
+                // Основной источник — WifiInfo; запасной — ConnectivityManager (LinkProperties и
+                // WifiInfo из NetworkCapabilities), если система отдала нули.
+                var ipStr: String? = null
+                var freq = info.frequency
+                var speed = info.linkSpeed
+                val ipInt = info.ipAddress
+                if (ipInt != 0) {
+                    ipStr = "${ipInt and 0xff}.${(ipInt shr 8) and 0xff}.${(ipInt shr 16) and 0xff}.${(ipInt shr 24) and 0xff}"
+                }
+                try {
+                    val cm = getSystemService(ConnectivityManager::class.java)
+                    for (n in cm.allNetworks) {
+                        val caps = cm.getNetworkCapabilities(n) ?: continue
+                        if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+                        if (ipStr == null) {
+                            ipStr = cm.getLinkProperties(n)?.linkAddresses
+                                ?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress
+                        }
+                        val ti = caps.transportInfo as? WifiInfo
+                        if (ti != null) {
+                            if (freq <= 0) freq = ti.frequency
+                            if (speed <= 0) speed = ti.linkSpeed
+                        }
+                        break
+                    }
+                } catch (_: Exception) {
+                }
 
                 val parts = mutableListOf<String>()
-                val ip = info.ipAddress
-                if (ip != 0) {
-                    parts += "${ip and 0xff}.${(ip shr 8) and 0xff}.${(ip shr 16) and 0xff}.${(ip shr 24) and 0xff}"
-                }
-                if (info.frequency > 0) parts += "channel ${NetworkAdapter.frequencyToChannel(info.frequency)}"
-                if (info.linkSpeed > 0) parts += "${info.linkSpeed} Мбит/с"
+                ipStr?.let { parts += it }
+                if (freq > 0) parts += "channel ${NetworkAdapter.frequencyToChannel(freq)}"
+                if (speed > 0) parts += "$speed Мбит/с"
                 text = parts.joinToString(", ")
+                RootShell.timingLog("[notif] ssid=$ssid ip=$ipStr freq=$freq speed=$speed")
             }
         } catch (_: Exception) {
         }

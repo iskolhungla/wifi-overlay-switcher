@@ -79,4 +79,6 @@
     <string name="settings_scan_wait_label">Время ожидания сканирования, секунд (1–20; в режиме «Глубоко» +2 с)</string>
     <string name="notif_not_connected">не подключен</string>
     <string name="notif_unknown_network">сеть</string>
+    <string name="scanning_countdown">Сканирование… %1$d с</string>
+    <string name="notif_not_connected_title">Не подключен</string>
 </resources>

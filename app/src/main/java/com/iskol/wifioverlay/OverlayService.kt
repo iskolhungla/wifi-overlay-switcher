@@ -400,8 +400,45 @@ class OverlayService : Service() {
     }
 
     private fun setBusy(busy: Boolean) {
+        if (!busy) stopCountdown()
         overlayView?.findViewById<ProgressBar>(R.id.scanProgress)?.visibility =
             if (busy) View.VISIBLE else View.GONE
+    }
+
+    // ---- Обратный отсчёт и прогресс сканирования ----
+    // Драйвер не сообщает реальный прогресс сканирования, поэтому полоса — по времени ожидания
+    // (оно известно заранее). Таймер тикает 4 раза в секунду и только пока идёт сканирование.
+    private var countdownEnd = 0L
+    private var countdownTotal = 1L
+
+    private val countdownRunnable = object : Runnable {
+        override fun run() {
+            val bar = overlayView?.findViewById<ProgressBar>(R.id.scanProgress) ?: return
+            val left = countdownEnd - System.currentTimeMillis()
+            if (left <= 0) {
+                // Время ожидания вышло — идёт итоговый опрос (быстрый), полоса снова «бегающая».
+                bar.isIndeterminate = true
+                setStatus(getString(R.string.scanning))
+                return
+            }
+            bar.isIndeterminate = false
+            bar.max = 1000
+            bar.progress = ((countdownTotal - left) * 1000 / countdownTotal).toInt()
+            setStatus(getString(R.string.scanning_countdown, ((left + 999) / 1000).toInt()))
+            mainHandler.postDelayed(this, 250)
+        }
+    }
+
+    private fun startCountdown(totalMs: Long) {
+        countdownTotal = totalMs.coerceAtLeast(1)
+        countdownEnd = System.currentTimeMillis() + totalMs
+        mainHandler.removeCallbacks(countdownRunnable)
+        mainHandler.post(countdownRunnable)
+    }
+
+    private fun stopCountdown() {
+        mainHandler.removeCallbacks(countdownRunnable)
+        overlayView?.findViewById<ProgressBar>(R.id.scanProgress)?.isIndeterminate = true
     }
 
     @Volatile
@@ -441,6 +478,7 @@ class OverlayService : Service() {
 
         if (mode == AppSettings.ScanMode.FAST) {
             // Быстро: только то, что уже есть в кэше системы и драйвера.
+            stopCountdown()
             settleUntil = 0L
             refreshNetworks()
             return
@@ -449,6 +487,7 @@ class OverlayService : Service() {
         val waitMs = AppSettings.getScanWaitSeconds(this) * 1000L +
             if (mode == AppSettings.ScanMode.DEEP) 2000L else 0L
         settleUntil = System.currentTimeMillis() + waitMs
+        startCountdown(waitMs)
 
         try {
             @Suppress("DEPRECATION")

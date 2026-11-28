@@ -30,7 +30,7 @@ object RootShell {
     }
 
     /** Тайминги su-вызовов (для диагностики «вечного сканирования»); только если включён отладочный дамп. */
-    private fun timingLog(line: String) {
+    fun timingLog(line: String) {
         val ctx = appContext ?: return
         try {
             if (!AppSettings.isDebugDumpEnabled(ctx)) return
