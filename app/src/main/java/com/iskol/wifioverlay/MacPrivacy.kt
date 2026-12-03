@@ -1,0 +1,104 @@
+package com.iskol.wifioverlay
+
+import android.content.Context
+import android.net.wifi.WifiConfiguration
+import android.net.wifi.WifiManager
+import org.lsposed.hiddenapibypass.HiddenApiBypass
+
+/**
+ * Управление MAC-адресом, который телефон показывает сети, средствами Android (без root-команд
+ * и без вмешательства в драйвер). Приложение привилегированное, поэтому может менять режим
+ * рандомизации MAC для каждой сохранённой сети (WifiConfiguration.macRandomizationSetting):
+ *   NONE            — настоящий MAC устройства (для доверенных сетей)
+ *   PERSISTENT      — случайный, но постоянный для сети (поведение Android по умолчанию)
+ *   NON_PERSISTENT  — новый случайный MAC при каждом подключении (Android 13+)
+ * Аналог скрипта для Raspberry: доверенные сети — одно поведение, чужие — другое.
+ * Изменение вступает в силу при следующем подключении к сети.
+ */
+object MacPrivacy {
+    const val NONE = 0
+    const val PERSISTENT = 1
+    const val NON_PERSISTENT = 2
+
+    data class Result(val total: Int, val updated: Int, val failed: Int, val trusted: Int, val note: String)
+
+    private const val FIELD = "macRandomizationSetting"
+
+    @Volatile
+    private var bypassDone = false
+
+    private fun ensureBypass() {
+        if (bypassDone) return
+        try {
+            HiddenApiBypass.addHiddenApiExemptions("Landroid/net/wifi/")
+        } catch (_: Throwable) {
+        }
+        bypassDone = true
+    }
+
+    fun desiredSetting(context: Context, ssid: String, trusted: Set<String>): Int = when {
+        ssid in trusted -> NONE
+        AppSettings.isMacUntrustedNonPersistent(context) -> NON_PERSISTENT
+        else -> PERSISTENT
+    }
+
+    private fun readSetting(cfg: WifiConfiguration): Int? = try {
+        cfg.javaClass.getField(FIELD).getInt(cfg)
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun writeSetting(cfg: WifiConfiguration, value: Int): Boolean = try {
+        cfg.javaClass.getField(FIELD).setInt(cfg, value)
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Для новой конфигурации при подключении через наше приложение (блокирующий: читает файл списка). */
+    fun applyToConfig(context: Context, cfg: WifiConfiguration, ssid: String) {
+        if (!AppSettings.isMacPrivacyEnabled(context)) return
+        ensureBypass()
+        val trusted = ListFileStore.read(context, ListFileStore.TRUSTED).toSet()
+        val want = desiredSetting(context, ssid, trusted)
+        val ok = writeSetting(cfg, want)
+        RootShell.timingLog("[mac] connect ssid=$ssid want=$want applied=$ok")
+    }
+
+    /** Применяет политику ко всем сохранённым сетям (блокирующий — вызывать из фонового потока). */
+    @Suppress("DEPRECATION")
+    fun applyToSaved(context: Context): Result {
+        ensureBypass()
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val trusted = ListFileStore.read(context, ListFileStore.TRUSTED).toSet()
+        val configs = try {
+            wm.configuredNetworks ?: emptyList()
+        } catch (e: Throwable) {
+            return Result(0, 0, 0, trusted.size, "не удалось получить список сетей: ${e.message}")
+        }
+        if (configs.isEmpty()) return Result(0, 0, 0, trusted.size, "система не отдала список сохранённых сетей")
+
+        var updated = 0
+        var failed = 0
+        for (cfg in configs) {
+            val ssid = cfg.SSID?.trim('"') ?: continue
+            val current = readSetting(cfg)
+            val want = if (AppSettings.isMacPrivacyEnabled(context)) desiredSetting(context, ssid, trusted) else null
+            if (want == null) continue
+            if (current == null) {
+                failed++
+                RootShell.timingLog("[mac] saved ssid=$ssid: поле $FIELD недоступно")
+                continue
+            }
+            if (current == want) continue
+            if (!writeSetting(cfg, want)) {
+                failed++
+                continue
+            }
+            val res = try { wm.updateNetwork(cfg) } catch (_: Throwable) { -1 }
+            RootShell.timingLog("[mac] saved ssid=$ssid cur=$current want=$want updateNetwork=$res")
+            if (res == -1) failed++ else updated++
+        }
+        return Result(configs.size, updated, failed, trusted.size, "")
+    }
+}

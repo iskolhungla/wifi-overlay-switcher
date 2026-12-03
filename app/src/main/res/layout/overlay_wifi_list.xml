@@ -404,6 +404,116 @@
             android:layout_height="wrap_content"
             android:paddingTop="14dp"
             android:paddingBottom="2dp"
+            android:text="@string/settings_mac_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <RadioGroup
+            android:id="@+id/rgMacMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton
+                android:id="@+id/rbMacOff"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#FFFFFF"
+                android:text="@string/settings_mac_off"
+                android:textColor="#FFFFFF" />
+
+            <RadioButton
+                android:id="@+id/rbMacSystem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#FFFFFF"
+                android:text="@string/settings_mac_system"
+                android:textColor="#FFFFFF" />
+
+        </RadioGroup>
+
+        <RadioGroup
+            android:id="@+id/rgMacUntrusted"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton
+                android:id="@+id/rbMacNonPersistent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#FFFFFF"
+                android:text="@string/settings_mac_nonpersistent"
+                android:textColor="#FFFFFF" />
+
+            <RadioButton
+                android:id="@+id/rbMacPersistent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#FFFFFF"
+                android:text="@string/settings_mac_persistent"
+                android:textColor="#FFFFFF" />
+
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="2dp"
+            android:text="@string/settings_mac_trusted_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etTrusted"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:minLines="3"
+            android:maxLines="8"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="2dp"
+            android:text="@string/settings_mac_names_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etFakeNames"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:minLines="3"
+            android:maxLines="8"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnMacApply"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/settings_mac_apply"
+            android:textColor="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/tvMacStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="14dp"
+            android:paddingBottom="2dp"
             android:text="@string/settings_history_max_label"
             android:textColor="#B0FFFFFF"
             android:textSize="12sp" />

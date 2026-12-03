@@ -274,6 +274,8 @@ class OverlayService : Service() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
 
+        setupMacControls(view)
+
         val rgScanMode = view.findViewById<RadioGroup>(R.id.rgScanMode)
         when (AppSettings.getScanMode(this)) {
             AppSettings.ScanMode.FAST -> view.findViewById<RadioButton>(R.id.rbScanFast).isChecked = true
@@ -326,6 +328,71 @@ class OverlayService : Service() {
         }.start()
 
         setupHtFixControls(view)
+    }
+
+    private fun setupMacControls(view: View) {
+        val rgMode = view.findViewById<RadioGroup>(R.id.rgMacMode)
+        val rgUntrusted = view.findViewById<RadioGroup>(R.id.rgMacUntrusted)
+        val etTrusted = view.findViewById<EditText>(R.id.etTrusted)
+        val etNames = view.findViewById<EditText>(R.id.etFakeNames)
+        val status = view.findViewById<TextView>(R.id.tvMacStatus)
+
+        if (AppSettings.isMacPrivacyEnabled(this)) view.findViewById<RadioButton>(R.id.rbMacSystem).isChecked = true
+        else view.findViewById<RadioButton>(R.id.rbMacOff).isChecked = true
+        if (AppSettings.isMacUntrustedNonPersistent(this)) view.findViewById<RadioButton>(R.id.rbMacNonPersistent).isChecked = true
+        else view.findViewById<RadioButton>(R.id.rbMacPersistent).isChecked = true
+
+        rgMode.setOnCheckedChangeListener { _, id ->
+            AppSettings.setMacPrivacyEnabled(this, id == R.id.rbMacSystem)
+        }
+        rgUntrusted.setOnCheckedChangeListener { _, id ->
+            AppSettings.setMacUntrustedNonPersistent(this, id == R.id.rbMacNonPersistent)
+        }
+
+        // Списки читаем в фоне (там вызов root), правки сохраняем с задержкой, чтобы не писать на каждую букву.
+        var loading = true
+        Thread {
+            val trusted = ListFileStore.read(this, ListFileStore.TRUSTED)
+            val names = ListFileStore.read(this, ListFileStore.FAKE_NAMES)
+            mainHandler.post {
+                etTrusted.setText(trusted.joinToString("\n"))
+                etNames.setText(names.joinToString("\n"))
+                loading = false
+            }
+        }.start()
+
+        fun watch(et: EditText, file: String) {
+            val saveRunnable = Runnable {
+                val t = et.text.toString()
+                Thread { ListFileStore.write(this, file, t) }.start()
+            }
+            et.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (loading) return
+                    mainHandler.removeCallbacks(saveRunnable)
+                    mainHandler.postDelayed(saveRunnable, 1000)
+                }
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            })
+        }
+        watch(etTrusted, ListFileStore.TRUSTED)
+        watch(etNames, ListFileStore.FAKE_NAMES)
+
+        view.findViewById<View>(R.id.btnMacApply).setOnClickListener {
+            status.text = "Применяю…"
+            val trustedText = etTrusted.text.toString()
+            Thread {
+                // Сначала сохраняем список из поля, потом применяем политику.
+                ListFileStore.write(this, ListFileStore.TRUSTED, trustedText)
+                val r = MacPrivacy.applyToSaved(this)
+                val msg = if (!AppSettings.isMacPrivacyEnabled(this)) "Режим «Выключено» — менять нечего"
+                else if (r.note.isNotEmpty()) r.note
+                else "Сохранённых сетей: ${r.total}, изменено: ${r.updated}, ошибок: ${r.failed}, " +
+                    "доверенных в списке: ${r.trusted}. Новый MAC будет использован при следующем подключении к сети."
+                mainHandler.post { status.text = msg }
+            }.start()
+        }
     }
 
     private fun setupHtFixControls(view: View) {

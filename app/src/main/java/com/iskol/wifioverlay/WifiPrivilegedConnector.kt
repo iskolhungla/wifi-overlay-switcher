@@ -37,6 +37,9 @@ object WifiPrivilegedConnector {
             }
         }
 
+        // Режим MAC по политике приложения (доверенные сети — настоящий, остальные — скрыт).
+        MacPrivacy.applyToConfig(context, config, ssid)
+
         val netId = wifiManager.addNetwork(config)
         Log.d(TAG, "privileged addNetwork() returned netId=$netId ssid=$ssid")
         if (netId == -1) {

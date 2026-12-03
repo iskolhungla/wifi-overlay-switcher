@@ -102,4 +102,23 @@ object AppSettings {
     fun setScanWaitSeconds(context: Context, value: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_SCAN_WAIT, value.coerceIn(1, 20)).apply()
     }
+
+    private const val KEY_MAC_ENABLED = "mac_privacy_enabled"
+    private const val KEY_MAC_NON_PERSISTENT = "mac_untrusted_non_persistent"
+
+    /** Включено ли управление MAC-адресом для сетей (системный режим Android). */
+    fun isMacPrivacyEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MAC_ENABLED, false)
+
+    fun setMacPrivacyEnabled(context: Context, value: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MAC_ENABLED, value).apply()
+    }
+
+    /** true — для чужих сетей новый случайный MAC при каждом подключении; false — случайный, но постоянный для сети. */
+    fun isMacUntrustedNonPersistent(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_MAC_NON_PERSISTENT, true)
+
+    fun setMacUntrustedNonPersistent(context: Context, value: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MAC_NON_PERSISTENT, value).apply()
+    }
 }
