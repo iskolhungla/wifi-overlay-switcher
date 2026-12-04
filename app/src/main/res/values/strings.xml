@@ -89,4 +89,6 @@
     <string name="settings_mac_trusted_label">Доверенные сети (по одной в строке; файл trusted_networks.txt в папке логов)</string>
     <string name="settings_mac_names_label">Список фейковых имён устройств (по одному в строке; файл fake_device_names.txt). Пока только хранится — подмена имени в сети будет после проверки</string>
     <string name="settings_mac_apply">Применить ко всем сохранённым сетям</string>
+    <string name="settings_lists_dir_label">Папка списков (trusted_networks.txt, fake_device_names.txt)</string>
+    <string name="settings_lists_dir_hint">Пусто — та же папка, что у логов</string>
 </resources>

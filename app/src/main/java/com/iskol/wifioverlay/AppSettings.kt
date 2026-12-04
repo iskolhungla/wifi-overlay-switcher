@@ -121,4 +121,19 @@ object AppSettings {
     fun setMacUntrustedNonPersistent(context: Context, value: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MAC_NON_PERSISTENT, value).apply()
     }
+
+    private const val KEY_LISTS_DIR = "lists_directory"
+
+    /** Папка со списками (trusted_networks.txt, fake_device_names.txt). Пусто — используется папка логов. */
+    fun getListsDirectory(context: Context): String {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LISTS_DIR, null)
+        return if (stored.isNullOrBlank()) getLogDirectory(context) else stored
+    }
+
+    fun getListsDirectoryRaw(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LISTS_DIR, "") ?: ""
+
+    fun setListsDirectory(context: Context, path: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LISTS_DIR, path).apply()
+    }
 }

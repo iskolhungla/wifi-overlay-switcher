@@ -379,6 +379,28 @@ class OverlayService : Service() {
         watch(etTrusted, ListFileStore.TRUSTED)
         watch(etNames, ListFileStore.FAKE_NAMES)
 
+        // Путь к папке списков: при смене пишем оба списка в новую папку, чтобы файлы там появились.
+        val etListsDir = view.findViewById<EditText>(R.id.etListsDir)
+        etListsDir.setText(AppSettings.getListsDirectoryRaw(this))
+        val moveRunnable = Runnable {
+            val t1 = etTrusted.text.toString()
+            val t2 = etNames.text.toString()
+            Thread {
+                ListFileStore.write(this, ListFileStore.TRUSTED, t1)
+                ListFileStore.write(this, ListFileStore.FAKE_NAMES, t2)
+            }.start()
+        }
+        etListsDir.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (loading) return
+                AppSettings.setListsDirectory(this@OverlayService, s?.toString()?.trim().orEmpty())
+                mainHandler.removeCallbacks(moveRunnable)
+                mainHandler.postDelayed(moveRunnable, 1500)
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+
         view.findViewById<View>(R.id.btnMacApply).setOnClickListener {
             status.text = "Применяю…"
             val trustedText = etTrusted.text.toString()

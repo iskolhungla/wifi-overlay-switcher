@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * Списки, которые пользователь редактирует и в приложении, и текстовым файлом в папке логов
- * (та же папка, что в настройках): по одной записи в строке, строки с # — комментарии.
+ * (папка из настроек «Папка списков»; если пусто — папка логов): по одной записи в строке, строки с # — комментарии.
  * Источник истины — приватная копия; внешний файл читается через root, и если его правили
  * вручную (содержимое отличается) — подхватывается.
  */
@@ -19,7 +19,7 @@ object ListFileStore {
     /** Читает список (блокирующий вызов — не из главного потока). */
     fun read(context: Context, name: String): List<String> {
         val private = File(context.filesDir, name)
-        val dir = AppSettings.getLogDirectory(context)
+        val dir = AppSettings.getListsDirectory(context)
         try {
             val (ok, out) = RootShell.execAsRoot("cat \"$dir/$name\"", 5000)
             if (ok && out.isNotBlank()) {
@@ -40,7 +40,7 @@ object ListFileStore {
             val lines = parse(text)
             val private = File(context.filesDir, name)
             private.writeText(lines.joinToString("\n"))
-            val dir = AppSettings.getLogDirectory(context)
+            val dir = AppSettings.getListsDirectory(context)
             RootShell.execAsRoot("mkdir -p \"$dir\" && cp \"${private.absolutePath}\" \"$dir/$name\" && chmod 666 \"$dir/$name\"", 8000)
         } catch (_: Exception) {
         }
