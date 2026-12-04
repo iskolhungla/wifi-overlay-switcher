@@ -236,12 +236,19 @@
         </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout
+    <com.iskol.wifioverlay.MaxHeightScrollView
         android:id="@+id/settingsContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:fillViewport="false"
+        android:scrollbars="vertical"
         android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/settingsContent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="match_parent"
@@ -422,21 +429,6 @@
                 android:textColor="#FFFFFF" />
 
             <RadioButton
-                android:id="@+id/rbMacSystem"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:buttonTint="#FFFFFF"
-                android:text="@string/settings_mac_system"
-                android:textColor="#FFFFFF" />
-
-        </RadioGroup>
-
-        <RadioGroup
-            android:id="@+id/rgMacUntrusted"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <RadioButton
                 android:id="@+id/rbMacNonPersistent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -453,26 +445,6 @@
                 android:textColor="#FFFFFF" />
 
         </RadioGroup>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingTop="8dp"
-            android:paddingBottom="2dp"
-            android:text="@string/settings_lists_dir_label"
-            android:textColor="#B0FFFFFF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/etListsDir"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/settings_lists_dir_hint"
-            android:inputType="text"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#80FFFFFF"
-            android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent"
@@ -570,6 +542,26 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingTop="10dp"
+            android:paddingBottom="2dp"
+            android:text="@string/settings_lists_dir_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etListsDir"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/settings_lists_dir_hint"
+            android:inputType="text"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#80FFFFFF"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:paddingTop="14dp"
             android:paddingBottom="2dp"
             android:text="@string/settings_adapter_label"
@@ -640,6 +632,7 @@
                 android:textColor="#FFFFFF" />
         </LinearLayout>
     </LinearLayout>
+    </com.iskol.wifioverlay.MaxHeightScrollView>
 
     <LinearLayout
         android:id="@+id/historyContainer"

@@ -332,31 +332,29 @@ class OverlayService : Service() {
 
     private fun setupMacControls(view: View) {
         val rgMode = view.findViewById<RadioGroup>(R.id.rgMacMode)
-        val rgUntrusted = view.findViewById<RadioGroup>(R.id.rgMacUntrusted)
         val etTrusted = view.findViewById<EditText>(R.id.etTrusted)
         val etNames = view.findViewById<EditText>(R.id.etFakeNames)
         val status = view.findViewById<TextView>(R.id.tvMacStatus)
 
-        if (AppSettings.isMacPrivacyEnabled(this)) view.findViewById<RadioButton>(R.id.rbMacSystem).isChecked = true
-        else view.findViewById<RadioButton>(R.id.rbMacOff).isChecked = true
-        if (AppSettings.isMacUntrustedNonPersistent(this)) view.findViewById<RadioButton>(R.id.rbMacNonPersistent).isChecked = true
-        else view.findViewById<RadioButton>(R.id.rbMacPersistent).isChecked = true
-
-        rgMode.setOnCheckedChangeListener { _, id ->
-            AppSettings.setMacPrivacyEnabled(this, id == R.id.rbMacSystem)
+        // Один выбор из трёх: выключено / новый MAC при каждом подключении / постоянный случайный для сети.
+        when {
+            !AppSettings.isMacPrivacyEnabled(this) -> view.findViewById<RadioButton>(R.id.rbMacOff).isChecked = true
+            AppSettings.isMacUntrustedNonPersistent(this) -> view.findViewById<RadioButton>(R.id.rbMacNonPersistent).isChecked = true
+            else -> view.findViewById<RadioButton>(R.id.rbMacPersistent).isChecked = true
         }
-        rgUntrusted.setOnCheckedChangeListener { _, id ->
-            AppSettings.setMacUntrustedNonPersistent(this, id == R.id.rbMacNonPersistent)
+        rgMode.setOnCheckedChangeListener { _, id ->
+            AppSettings.setMacPrivacyEnabled(this, id != R.id.rbMacOff)
+            if (id != R.id.rbMacOff) AppSettings.setMacUntrustedNonPersistent(this, id == R.id.rbMacNonPersistent)
         }
 
         // Списки читаем в фоне (там вызов root), правки сохраняем с задержкой, чтобы не писать на каждую букву.
         var loading = true
         Thread {
-            val trusted = ListFileStore.read(this, ListFileStore.TRUSTED)
-            val names = ListFileStore.read(this, ListFileStore.FAKE_NAMES)
+            val trusted = ListFileStore.readRaw(this, ListFileStore.TRUSTED)
+            val names = ListFileStore.readRaw(this, ListFileStore.FAKE_NAMES)
             mainHandler.post {
-                etTrusted.setText(trusted.joinToString("\n"))
-                etNames.setText(names.joinToString("\n"))
+                etTrusted.setText(trusted)
+                etNames.setText(names)
                 loading = false
             }
         }.start()
@@ -468,7 +466,10 @@ class OverlayService : Service() {
     private fun showSettings() {
         val view = overlayView ?: return
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
-        view.findViewById<View>(R.id.settingsContainer).visibility = View.VISIBLE
+        val sc = view.findViewById<MaxHeightScrollView>(R.id.settingsContainer)
+        sc.maxHeightPx = (resources.displayMetrics.heightPixels * 0.72).toInt()
+        sc.scrollTo(0, 0)
+        sc.visibility = View.VISIBLE
     }
 
     private fun hideSettings() {

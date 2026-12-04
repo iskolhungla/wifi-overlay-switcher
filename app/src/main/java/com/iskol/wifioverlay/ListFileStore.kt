@@ -4,42 +4,77 @@ import android.content.Context
 import java.io.File
 
 /**
- * Списки, которые пользователь редактирует и в приложении, и текстовым файлом в папке логов
- * (папка из настроек «Папка списков»; если пусто — папка логов): по одной записи в строке, строки с # — комментарии.
+ * Списки, которые пользователь редактирует и в приложении, и текстовым файлом в папке из настроек
+ * («Папка списков»; если пусто — папка логов): по одной записи в строке, строки с # — комментарии.
+ * Пробелы внутри записи допустимы (убираются только по краям строки).
  * Источник истины — приватная копия; внешний файл читается через root, и если его правили
- * вручную (содержимое отличается) — подхватывается.
+ * вручную — подхватывается. Файлы создаются автоматически с описанием и примерами в комментариях.
  */
 object ListFileStore {
     const val TRUSTED = "trusted_networks.txt"
     const val FAKE_NAMES = "fake_device_names.txt"
 
-    private fun parse(text: String): List<String> =
+    private val TEMPLATES = mapOf(
+        TRUSTED to """# ДОВЕРЕННЫЕ СЕТИ
+# Для сетей из этого списка телефон использует НАСТОЯЩИЙ MAC-адрес.
+# Для всех остальных сетей MAC скрывается (режим выбирается в настройках приложения).
+# Одна сеть в строке — имя точно так, как в списке Wi-Fi (регистр важен).
+# Пробелы внутри имени можно. Строки, начинающиеся с #, игнорируются.
+# Примеры (уберите # перед строкой, чтобы включить):
+# Home WiFi
+# Gaspar
+# Моя сеть 5G
+""",
+        FAKE_NAMES to """# ФЕЙКОВЫЕ ИМЕНА УСТРОЙСТВ
+# Из этого списка будет случайно выбираться имя телефона, которое видит роутер
+# (DHCP hostname) в чужих сетях. Сейчас список только хранится — подмена имени
+# в сети пока не включена.
+# Одно имя в строке. Пробелы допустимы, но в имени устройства для сети они недопустимы:
+# при подмене пробелы будут заменены на дефис. Лучше: латиница, цифры, дефис.
+# Строки, начинающиеся с #, игнорируются.
+# Примеры (уберите # перед строкой, чтобы включить):
+# DESKTOP-4F8K2LQ
+# Galaxy-S21
+# iPhone-Anna
+"""
+    )
+
+    fun parse(text: String): List<String> =
         text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
-    /** Читает список (блокирующий вызов — не из главного потока). */
-    fun read(context: Context, name: String): List<String> {
-        val private = File(context.filesDir, name)
-        val dir = AppSettings.getListsDirectory(context)
-        try {
-            val (ok, out) = RootShell.execAsRoot("cat \"$dir/$name\"", 5000)
-            if (ok && out.isNotBlank()) {
-                val external = parse(out)
-                if (external != parse(if (private.exists()) private.readText() else "")) {
-                    private.writeText(external.joinToString("\n"))
-                }
-                return external
-            }
-        } catch (_: Exception) {
-        }
-        return if (private.exists()) parse(private.readText()) else emptyList()
+    private fun withHeader(name: String, text: String): String {
+        // Старый файл без комментариев: добавляем описание сверху, записи сохраняем.
+        return if (text.lines().any { it.trimStart().startsWith("#") }) text
+        else TEMPLATES.getValue(name) + text.trim().let { if (it.isEmpty()) "" else "\n$it\n" }
     }
 
-    /** Сохраняет список в приватный файл и копирует в папку логов (блокирующий вызов). */
+    /** Полный текст файла (с комментариями) для редактора. Блокирующий вызов — не из главного потока. */
+    fun readRaw(context: Context, name: String): String {
+        val private = File(context.filesDir, name)
+        val dir = AppSettings.getListsDirectory(context)
+        var text: String? = null
+        try {
+            val (ok, out) = RootShell.execAsRoot("cat \"$dir/$name\"", 5000)
+            if (ok && out.isNotBlank()) text = out
+        } catch (_: Exception) {
+        }
+        if (text == null && private.exists()) text = private.readText()
+
+        val result = withHeader(name, text ?: "")
+        // Первое создание / добавление описания в старый файл — сразу пишем на диск.
+        if (text == null || result != text) write(context, name, result)
+        else if (!private.exists() || private.readText() != result) private.writeText(result)
+        return result
+    }
+
+    /** Список значений без комментариев и пустых строк. */
+    fun read(context: Context, name: String): List<String> = parse(readRaw(context, name))
+
+    /** Сохраняет текст как есть (с комментариями) в приватный файл и копирует в папку списков. */
     fun write(context: Context, name: String, text: String) {
         try {
-            val lines = parse(text)
             val private = File(context.filesDir, name)
-            private.writeText(lines.joinToString("\n"))
+            private.writeText(text)
             val dir = AppSettings.getListsDirectory(context)
             RootShell.execAsRoot("mkdir -p \"$dir\" && cp \"${private.absolutePath}\" \"$dir/$name\" && chmod 666 \"$dir/$name\"", 8000)
         } catch (_: Exception) {
