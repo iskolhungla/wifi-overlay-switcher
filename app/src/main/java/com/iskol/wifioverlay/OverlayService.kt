@@ -210,6 +210,21 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.btnHistoryBack).setOnClickListener { hideHistory() }
         try { WifiLogService.start(this) } catch (_: Exception) {}
         view.findViewById<View>(R.id.btnSettingsClose).setOnClickListener { hideSettings() }
+        view.findViewById<View>(R.id.btnSettingsBack).setOnClickListener { hideSettings() }
+        view.findViewById<View>(R.id.btnOpenLists).setOnClickListener { showLists() }
+        view.findViewById<View>(R.id.btnListsBack).setOnClickListener { hideLists() }
+        view.findViewById<MaxHeightScrollView>(R.id.listsScroll).maxHeightPx =
+            (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        // EditText внутри ScrollView: пока поле само может прокручиваться, не отдаём жест родителю.
+        listOf(R.id.etTrusted, R.id.etFakeNames).forEach { id ->
+            view.findViewById<EditText>(id).setOnTouchListener { v, ev ->
+                if (v.canScrollVertically(-1) || v.canScrollVertically(1)) {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    if (ev.action == android.view.MotionEvent.ACTION_UP) v.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+        }
         setupSettingsControls(view)
 
         windowManager.addView(view, params)
@@ -472,8 +487,21 @@ class OverlayService : Service() {
         sc.visibility = View.VISIBLE
     }
 
+    private fun showLists() {
+        val view = overlayView ?: return
+        view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.listsContainer).visibility = View.VISIBLE
+    }
+
+    private fun hideLists() {
+        val view = overlayView ?: return
+        view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.settingsContainer).visibility = View.VISIBLE
+    }
+
     private fun hideSettings() {
         val view = overlayView ?: return
+        view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.VISIBLE
     }
@@ -579,11 +607,7 @@ class OverlayService : Service() {
         settleUntil = System.currentTimeMillis() + waitMs
         startCountdown(waitMs)
 
-        try {
-            @Suppress("DEPRECATION")
-            wifiManager.startScan()
-        } catch (_: Exception) {
-        }
+        // Эксперимент: процессный wifiManager.startScan() убран (гипотеза «залипания» клиента сканирования).
         Thread { RootWifiControl.startScanShell() }.start()
         if (mode == AppSettings.ScanMode.DEEP) {
             // Глубоко: второй проход напрямую через драйвер — ПОСЛЕ окончания системного (≈2,5 с),
@@ -693,6 +717,9 @@ class OverlayService : Service() {
 
             // Затем (с таймаутом) читаем кэш драйвера, объединяем и запоминаем ширину каналов.
             val iwNets = try { IwScanReader.readNetworks() } catch (e: Exception) { emptyList() }
+            val upMin = (android.os.SystemClock.elapsedRealtime() -
+                android.os.Process.getStartElapsedRealtime()) / 60000
+            RootShell.timingLog("[scan] sys=${scanEntries.size} iw=${iwNets.size} merged=${build(iwNets).size} proc_uptime_min=$upMin")
             if (iwNets.isNotEmpty()) {
                 iwNets.forEach { widthCache[it.ssid] = it.widthMhz }
                 saveWidthCache(widthCache)
@@ -955,6 +982,7 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
         view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
         view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
         container.visibility = View.VISIBLE
     }
 

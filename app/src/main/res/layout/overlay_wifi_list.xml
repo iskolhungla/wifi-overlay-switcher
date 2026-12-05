@@ -250,14 +250,31 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingBottom="8dp"
-            android:text="@string/settings_title"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="8dp">
+
+            <ImageButton
+                android:id="@+id/btnSettingsBack"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="8dp"
+                android:text="@string/settings_title"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvBuildVersion"
@@ -446,45 +463,13 @@
 
         </RadioGroup>
 
-        <TextView
+        <Button
+            android:id="@+id/btnOpenLists"
+            style="?android:attr/buttonBarButtonStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="8dp"
-            android:paddingBottom="2dp"
-            android:text="@string/settings_mac_trusted_label"
-            android:textColor="#B0FFFFFF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/etTrusted"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="top"
-            android:inputType="textMultiLine|textNoSuggestions"
-            android:minLines="3"
-            android:maxLines="8"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingTop="8dp"
-            android:paddingBottom="2dp"
-            android:text="@string/settings_mac_names_label"
-            android:textColor="#B0FFFFFF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/etFakeNames"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="top"
-            android:inputType="textMultiLine|textNoSuggestions"
-            android:minLines="3"
-            android:maxLines="8"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+            android:text="@string/settings_open_lists"
+            android:textColor="#FFFFFF" />
 
         <Button
             android:id="@+id/btnMacApply"
@@ -633,6 +618,98 @@
         </LinearLayout>
     </LinearLayout>
     </com.iskol.wifioverlay.MaxHeightScrollView>
+
+    <LinearLayout
+        android:id="@+id/listsContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="8dp">
+
+            <ImageButton
+                android:id="@+id/btnListsBack"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="8dp"
+                android:text="@string/settings_lists_title"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <com.iskol.wifioverlay.MaxHeightScrollView
+            android:id="@+id/listsScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="2dp"
+            android:text="@string/settings_mac_trusted_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etTrusted"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:minLines="6"
+            android:maxLines="6"
+            android:scrollbars="vertical"
+            android:overScrollMode="always"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="2dp"
+            android:text="@string/settings_mac_names_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etFakeNames"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:minLines="6"
+            android:maxLines="6"
+            android:scrollbars="vertical"
+            android:overScrollMode="always"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+
+            </LinearLayout>
+        </com.iskol.wifioverlay.MaxHeightScrollView>
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/historyContainer"
