@@ -87,6 +87,7 @@ class WifiLogService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
         })
         scheduleUpdate()
+        HostnameSpoofer.start(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

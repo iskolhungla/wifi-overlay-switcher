@@ -28,13 +28,18 @@ class WifiStateReceiver : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         val networkInfo = intent.getParcelableExtra<NetworkInfo>(WifiManager.EXTRA_NETWORK_INFO)
         val state = networkInfo?.state
+        val bssid = intent.getStringExtra(WifiManager.EXTRA_BSSID)
+        if (state == NetworkInfo.State.CONNECTING) {
+            try { HostnameSpoofer.onConnecting(context.applicationContext, bssid) } catch (_: Throwable) {}
+            return
+        }
         if (state != NetworkInfo.State.CONNECTED && state != NetworkInfo.State.DISCONNECTED) return
 
         val pendingResult = goAsync()
         Thread {
             try {
                 if (state == NetworkInfo.State.CONNECTED) {
-                    recordConnection(context.applicationContext)
+                    recordConnection(context.applicationContext, bssid)
                 } else {
                     recordDisconnection(context.applicationContext)
                 }
@@ -47,6 +52,7 @@ class WifiStateReceiver : BroadcastReceiver() {
     }
 
     private fun recordDisconnection(context: Context) {
+        try { HostnameSpoofer.onDisconnected(context) } catch (_: Throwable) {}
         val ssid = ConnectionEventLog.getLastConnectedSsid(context) ?: return
         val last = ConnectionEventLog.readAll(context).lastOrNull()
         // Не дублируем: система шлёт DISCONNECTED несколько раз подряд.
@@ -57,8 +63,9 @@ class WifiStateReceiver : BroadcastReceiver() {
         )
     }
 
-    private fun recordConnection(context: Context) {
+    private fun recordConnection(context: Context, bssid: String?) {
         val ssid = RootWifiControl.currentSsid() ?: return
+        try { HostnameSpoofer.onConnected(context, bssid, ssid) } catch (_: Throwable) {}
         val now = System.currentTimeMillis()
         val lastEvent = ConnectionEventLog.readAll(context).lastOrNull()
         val isDuplicate = lastEvent != null && lastEvent.ssid == ssid &&

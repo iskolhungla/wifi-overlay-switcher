@@ -12,7 +12,9 @@ import java.io.File
  */
 object ListFileStore {
     const val TRUSTED = "trusted_networks.txt"
-    const val FAKE_NAMES = "fake_device_names.txt"
+    const val FAKE_NAMES = "WiFi_switch-hostname-ALL.txt"
+    const val LEGACY_FAKE_NAMES = "fake_device_names.txt"
+    const val HOST_PREFIX = "WiFi_switch-hostname-"
     const val MAC_ADDRESSES = "mac_addresses.txt"
 
     private val TEMPLATES = mapOf(
@@ -38,9 +40,10 @@ object ListFileStore {
 # Home WiFi = 02:11:22:33:44:55
 """,
         FAKE_NAMES to """# ФЕЙКОВЫЕ ИМЕНА УСТРОЙСТВ
-# Из этого списка будет случайно выбираться имя телефона, которое видит роутер
-# (DHCP hostname) в чужих сетях. Сейчас список только хранится — подмена имени
-# в сети пока не включена.
+# ОБЩИЙ список. Из него случайно выбирается имя телефона, которое видит роутер
+# (DHCP hostname), в недоверенных сетях. Для отдельной сети можно задать свой список
+# в файле WiFi_switch-hostname-<имя сети>.txt (создаётся автоматически).
+# Подмена включается в настройках приложения; настоящее имя возвращается в доверенных сетях.
 # Одно имя в строке. Пробелы допустимы, но в имени устройства для сети они недопустимы:
 # при подмене пробелы будут заменены на дефис. Лучше: латиница, цифры, дефис.
 # Строки, начинающиеся с #, игнорируются.
@@ -51,13 +54,29 @@ object ListFileStore {
 """
     )
 
+    /** Имя файла списка имён для конкретной сети (запрещённые в имени файла символы → «_»). */
+    fun hostnameFileFor(ssid: String): String =
+        HOST_PREFIX + ssid.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_") + ".txt"
+
+    private fun templateFor(name: String): String = TEMPLATES[name] ?: """# ИМЕНА УСТРОЙСТВА ДЛЯ ОДНОЙ СЕТИ
+# Файл этой сети. Когда телефон подключается к ней, роутеру (DHCP hostname) показывается
+# случайное имя из этого файла. Если здесь нет ни одной активной строки — берётся общий список
+# (файл ${FAKE_NAMES}).
+# Для доверенных сетей (trusted_networks.txt) подмена не применяется — там настоящее имя.
+# Одно имя в строке. Лучше латиница, цифры и дефис; пробелы заменяются на дефис.
+# Строки, начинающиеся с #, игнорируются.
+# Примеры (уберите # перед строкой, чтобы включить):
+# DESKTOP-4F8K2LQ
+# Galaxy-S21
+"""
+
     fun parse(text: String): List<String> =
         text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
     private fun withHeader(name: String, text: String): String {
         // Старый файл без комментариев: добавляем описание сверху, записи сохраняем.
         return if (text.lines().any { it.trimStart().startsWith("#") }) text
-        else TEMPLATES.getValue(name) + text.trim().let { if (it.isEmpty()) "" else "\n$it\n" }
+        else templateFor(name) + text.trim().let { if (it.isEmpty()) "" else "\n$it\n" }
     }
 
     /** Полный текст файла (с комментариями) для редактора. Блокирующий вызов — не из главного потока. */

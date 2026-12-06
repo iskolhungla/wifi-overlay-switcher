@@ -22,6 +22,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -291,6 +292,7 @@ class OverlayService : Service() {
         })
 
         setupMacControls(view)
+        setupHostControls(view)
 
         val rgScanMode = view.findViewById<RadioGroup>(R.id.rgScanMode)
         when (AppSettings.getScanMode(this)) {
@@ -344,6 +346,48 @@ class OverlayService : Service() {
         }.start()
 
         setupHtFixControls(view)
+    }
+
+    private fun setupHostControls(view: View) {
+        val cb = view.findViewById<CheckBox>(R.id.cbHostSpoof)
+        val et = view.findViewById<EditText>(R.id.etRealName)
+        val tv = view.findViewById<TextView>(R.id.tvHostStatus)
+        et.setText(AppSettings.getRealDeviceName(this))
+        cb.isChecked = AppSettings.isHostSpoofEnabled(this)
+        fun status() {
+            tv.text = when {
+                !cb.isChecked -> ""
+                AppSettings.getRealDeviceName(this).isBlank() ->
+                    "Укажи настоящее имя — оно возвращается в доверенных сетях. Иначе там останется фейковое."
+                else -> "Активно. Сейчас имя устройства: ${android.provider.Settings.Global.getString(contentResolver, "device_name")}"
+            }
+        }
+        status()
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                AppSettings.setRealDeviceName(this@OverlayService, s?.toString()?.trim().orEmpty())
+                status()
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+        cb.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setHostSpoofEnabled(this, checked)
+            if (checked) {
+                // Если настоящее имя ещё не задано — подставляем текущее имя устройства (если оно не фейковое из списка).
+                if (AppSettings.getRealDeviceName(this).isBlank()) {
+                    val cur = android.provider.Settings.Global.getString(contentResolver, "device_name").orEmpty()
+                    if (cur.isNotBlank()) et.setText(cur)
+                }
+                Thread {
+                    HostnameSpoofer.reload(this)
+                    val ssid = RootWifiControl.currentSsid()
+                    if (ssid == null) HostnameSpoofer.baseline(this) else HostnameSpoofer.prepareForConnect(this, ssid)
+                    mainHandler.post { status() }
+                }.start()
+            }
+            status()
+        }
     }
 
     private fun setupMacControls(view: View) {
@@ -676,6 +720,7 @@ class OverlayService : Service() {
         Thread {
           try {
             val scanEntries = RootWifiControl.scanNetworks()
+            BssidStore.learn(this, scanEntries.map { it.bssid to it.ssid })
             val currentSsid = RootWifiControl.currentSsid()
             val savedNames = RootWifiControl.listSavedNetworkNames()
             val widthCache = loadWidthCache()
@@ -791,6 +836,7 @@ class OverlayService : Service() {
         setStatus(getString(R.string.connecting, network.ssid))
         setBusy(true)
         Thread {
+            try { HostnameSpoofer.prepareForConnect(this, network.ssid) } catch (_: Throwable) {}
             val ok = when (AppSettings.getConnectMode(this)) {
                 AppSettings.ConnectMode.PRIVILEGED ->
                     WifiPrivilegedConnector.connect(this, network.ssid, password, network.isSecured)

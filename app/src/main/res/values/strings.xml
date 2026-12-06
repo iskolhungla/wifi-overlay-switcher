@@ -87,7 +87,7 @@
     <string name="settings_mac_nonpersistent">Чужие сети: новый MAC при каждом подключении через это приложение (при загрузке система сводит к «авто»)</string>
     <string name="settings_mac_persistent">Чужие сети: случайный, но постоянный для сети (авто системы)</string>
     <string name="settings_mac_trusted_label">Доверенные сети (по одной в строке; файл trusted_networks.txt в папке логов)</string>
-    <string name="settings_mac_names_label">Список фейковых имён устройств (по одному в строке; файл fake_device_names.txt). Пока только хранится — подмена имени в сети будет после проверки</string>
+    <string name="settings_mac_names_label">Общий список фейковых имён устройств (по одному в строке; файл WiFi_switch-hostname-ALL.txt). Для отдельной сети — файл WiFi_switch-hostname-имя сети.txt в рабочей папке</string>
     <string name="settings_mac_apply">Применить ко всем сохранённым сетям</string>
     <string name="settings_lists_dir_label">Папка списков (trusted_networks.txt и fake_device_names.txt)</string>
     <string name="settings_lists_dir_hint">Пусто — та же папка, что у логов</string>
@@ -103,4 +103,6 @@
     <string name="detail_mac_auto">авто (выбирает система). Нажми, чтобы задать свой постоянный MAC</string>
     <string name="detail_mac_tap">Нажми — сгенерировать новый (после перезагрузки)</string>
     <string name="detail_mac_new">%1$s\nЗаписан в mac_addresses.txt, вступит в силу после перезагрузки</string>
+    <string name="settings_host_spoof">Подмена имени устройства для роутера (DHCP): фейковое — в чужих сетях, настоящее — в доверенных</string>
+    <string name="settings_real_name_label">Настоящее имя устройства (возвращается в доверенных сетях)</string>
 </resources>

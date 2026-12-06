@@ -55,7 +55,7 @@ object AppSettings {
 
     private const val KEY_LOG_DIR = "log_directory"
     private const val KEY_WORK_DIR = "work_directory"
-    const val DEFAULT_WORK_DIR = "/storage/emulated/0/Zametki_ALL/Other/WiFi switch-overlay_WorkDir"
+    const val DEFAULT_WORK_DIR = "/storage/emulated/0/Zametki_ALL/Other/WiFi_switch-overlay_WorkDir"
 
     /** Единая рабочая папка: логи, списки, файлы подмены (MAC, имена устройств). */
     fun getWorkDirectory(context: Context): String {
@@ -131,6 +131,24 @@ object AppSettings {
 
     fun setMacUntrustedNonPersistent(context: Context, value: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MAC_NON_PERSISTENT, value).apply()
+    }
+
+    private const val KEY_HOST_SPOOF = "host_spoof_enabled"
+    private const val KEY_REAL_NAME = "real_device_name"
+
+    fun isHostSpoofEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HOST_SPOOF, false)
+
+    fun setHostSpoofEnabled(context: Context, v: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HOST_SPOOF, v).apply()
+    }
+
+    /** Настоящее имя устройства: возвращается в доверенных сетях. */
+    fun getRealDeviceName(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_REAL_NAME, "") ?: ""
+
+    fun setRealDeviceName(context: Context, v: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_REAL_NAME, v).apply()
     }
 
     private const val KEY_LISTS_DIR = "lists_directory"

@@ -9,7 +9,7 @@ object WorkDir {
 
     fun migrateOnce(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (p.getBoolean("migrated_v1", false)) return
+        if (p.getBoolean("migrated_v2", false)) return
         Thread {
             try {
                 val dst = AppSettings.getWorkDirectory(context)
@@ -22,7 +22,14 @@ object WorkDir {
                         )
                     }
                 }
-                p.edit().putBoolean("migrated_v1", true).apply()
+                // v2: fake_device_names.txt → WiFi_switch-hostname-ALL.txt
+                for (dir in listOf(dst) + AppSettings.legacyListsDirectories(context)) {
+                    RootShell.execAsRoot(
+                        "[ -f \"$dir/${ListFileStore.LEGACY_FAKE_NAMES}\" ] && [ ! -f \"$dst/${ListFileStore.FAKE_NAMES}\" ] && " +
+                            "cp \"$dir/${ListFileStore.LEGACY_FAKE_NAMES}\" \"$dst/${ListFileStore.FAKE_NAMES}\" && chmod 666 \"$dst/${ListFileStore.FAKE_NAMES}\"", 8000
+                    )
+                }
+                p.edit().putBoolean("migrated_v2", true).apply()
             } catch (_: Exception) {
             }
         }.start()

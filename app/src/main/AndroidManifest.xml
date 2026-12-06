@@ -28,6 +28,8 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.NETWORK_SETUP_WIZARD"
         tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.OVERRIDE_WIFI_CONFIG"
         tools:ignore="ProtectedPermissions" />
 

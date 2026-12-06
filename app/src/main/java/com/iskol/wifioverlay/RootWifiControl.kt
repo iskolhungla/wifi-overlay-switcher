@@ -4,7 +4,7 @@ object RootWifiControl {
 
     private const val SHELL_UID = 2000
 
-    data class ScanEntry(val ssid: String, val rssi: Int, val frequency: Int, val secured: Boolean)
+    data class ScanEntry(val ssid: String, val rssi: Int, val frequency: Int, val secured: Boolean, val bssid: String = "")
 
     /**
      * Список видимых сетей через `cmd wifi list-scan-results` (обходит урезанный
@@ -36,7 +36,7 @@ object RootWifiControl {
             val secured = flags.contains("WPA") || flags.contains("RSN") ||
                 flags.contains("WEP") || flags.contains("EAP") || flags.contains("SAE")
 
-            entries.add(ScanEntry(ssid, rssi, frequency, secured))
+            entries.add(ScanEntry(ssid, rssi, frequency, secured, match.groupValues[1].lowercase()))
         }
         return entries
     }
