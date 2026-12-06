@@ -2,11 +2,17 @@
 # Файл политики (1-й вход): строки
 #   default=0|1|2|3|keep - значение MacRandomizationSetting для недоверенных сетей (3 = «авто» системы; keep = не менять)
 #   T<TAB>ssid           - доверенная сеть (значение 0 = настоящий MAC)
+#   M<TAB>ssid<TAB>mac   - постоянный подменный MAC сети (RandomizedMacAddress)
 #   F<TAB>ssid           - забыть сеть (блок <Network> удаляется)
 # SSID записаны в XML-экранировании (&quot; &amp; ...), как в самом файле.
 NR==FNR {
     if ($0 ~ /^default=/) { def = substr($0, 9); next }
     t = substr($0, 1, 1); s = substr($0, 3)
+    if (t == "M") {
+        k = index(s, "\t")
+        if (k > 1) macs[substr(s, 1, k - 1)] = substr(s, k + 1)
+        next
+    }
     if (t == "T") trusted[s] = 1
     else if (t == "F") forget[s] = 1
     next
@@ -35,6 +41,11 @@ inn {
                         changed++
                     }
                 }
+                if (ssid != "" && (ssid in macs) && !(ssid in trusted) &&
+                    line ~ /<string name="RandomizedMacAddress">[^<]*<\/string>/ && line !~ (">" macs[ssid] "<")) {
+                    sub(/>[^<]*<\/string>/, ">" macs[ssid] "</string>", line)
+                    macset++
+                }
                 print line
             }
         }
@@ -43,4 +54,4 @@ inn {
     next
 }
 { print }
-END { printf "nets=%d changed=%d dropped=%d\n", nets, changed, dropped > "/dev/stderr" }
+END { printf "nets=%d changed=%d dropped=%d macset=%d\n", nets, changed, dropped, macset > "/dev/stderr" }

@@ -57,7 +57,7 @@
     <string name="settings_connection_log">Вести журнал подключений в файл</string>
     <string name="settings_connection_log_hint">Записывает каждое подключение (любой сети, не только через это приложение) в connection_log.txt</string>
     <string name="settings_debug_dump">Писать отладочный файл (wifi_debug.txt)</string>
-    <string name="settings_log_dir_label">Папка для файлов журнала</string>
+    <string name="settings_log_dir_label">Рабочая папка (логи, списки, файлы подмены)</string>
     <string name="settings_adapter_label">Возможности WiFi-адаптера (справочно, не настройка)</string>
     <string name="settings_htfix_label">HT40/80-фикс для MediaTek gen4m (экспериментально)</string>
     <string name="settings_htfix_hint">Нажми «Проверить», прежде чем что-то устанавливать</string>
@@ -98,4 +98,9 @@
     <string name="detail_forget_confirm">Точно забыть?</string>
     <string name="forgot_ok">Сеть «%1$s» будет удалена при следующей перезагрузке телефона</string>
     <string name="forgot_fail">Не удалось забыть «%1$s»</string>
+    <string name="detail_mac">MAC сети</string>
+    <string name="detail_mac_trusted">настоящий MAC (доверенная сеть)</string>
+    <string name="detail_mac_auto">авто (выбирает система). Нажми, чтобы задать свой постоянный MAC</string>
+    <string name="detail_mac_tap">Нажми — сгенерировать новый (после перезагрузки)</string>
+    <string name="detail_mac_new">%1$s\nЗаписан в mac_addresses.txt, вступит в силу после перезагрузки</string>
 </resources>

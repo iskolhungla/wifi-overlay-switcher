@@ -54,18 +54,29 @@ object AppSettings {
     }
 
     private const val KEY_LOG_DIR = "log_directory"
-    const val DEFAULT_LOG_DIR = "/storage/emulated/0/Documents"
+    private const val KEY_WORK_DIR = "work_directory"
+    const val DEFAULT_WORK_DIR = "/storage/emulated/0/Zametki_ALL/Other/WiFi switch-overlay_WorkDir"
 
-    fun getLogDirectory(context: Context): String {
-        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_LOG_DIR, DEFAULT_LOG_DIR) ?: DEFAULT_LOG_DIR
+    /** Единая рабочая папка: логи, списки, файлы подмены (MAC, имена устройств). */
+    fun getWorkDirectory(context: Context): String {
+        val v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_WORK_DIR, null)
+        return if (v.isNullOrBlank()) DEFAULT_WORK_DIR else v
     }
 
-    fun setLogDirectory(context: Context, path: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LOG_DIR, path)
-            .apply()
+    fun getLogDirectory(context: Context): String = getWorkDirectory(context)
+
+    fun setWorkDirectory(context: Context, path: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_WORK_DIR, path).apply()
+    }
+
+    /** Прежние пути (до единой рабочей папки) — только для переноса списков. */
+    fun legacyListsDirectories(context: Context): List<String> {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return listOfNotNull(
+            p.getString(KEY_LISTS_DIR, null),
+            p.getString(KEY_LOG_DIR, null),
+            "/storage/emulated/0/Documents"
+        ).filter { it.isNotBlank() }.distinct()
     }
 
     private const val KEY_HISTORY_MAX = "history_max_entries"
@@ -124,16 +135,5 @@ object AppSettings {
 
     private const val KEY_LISTS_DIR = "lists_directory"
 
-    /** Папка со списками (trusted_networks.txt, fake_device_names.txt). Пусто — используется папка логов. */
-    fun getListsDirectory(context: Context): String {
-        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LISTS_DIR, null)
-        return if (stored.isNullOrBlank()) getLogDirectory(context) else stored
-    }
-
-    fun getListsDirectoryRaw(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LISTS_DIR, "") ?: ""
-
-    fun setListsDirectory(context: Context, path: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LISTS_DIR, path).apply()
-    }
+    fun getListsDirectory(context: Context): String = getWorkDirectory(context)
 }

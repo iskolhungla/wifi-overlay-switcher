@@ -13,6 +13,7 @@ import java.io.File
 object ListFileStore {
     const val TRUSTED = "trusted_networks.txt"
     const val FAKE_NAMES = "fake_device_names.txt"
+    const val MAC_ADDRESSES = "mac_addresses.txt"
 
     private val TEMPLATES = mapOf(
         TRUSTED to """# ДОВЕРЕННЫЕ СЕТИ
@@ -24,6 +25,17 @@ object ListFileStore {
 # Home WiFi
 # Gaspar
 # Моя сеть 5G
+""",
+        MAC_ADDRESSES to """# ПОДМЕННЫЕ MAC-АДРЕСА СЕТЕЙ
+# Для каждой сети можно задать свой постоянный подменный MAC. Формат строки:
+#   имя сети = aa:bb:cc:dd:ee:ff
+# Сменить MAC можно кнопкой в свойствах сети (генерирует новый случайный) или вручную здесь.
+# Первый байт должен быть вида x2, x6, xA или xE (локально назначенный адрес).
+# Изменения вступают в силу после «Применить ко всем сохранённым сетям» и перезагрузки телефона.
+# Для доверенных сетей (trusted_networks.txt) подмена не действует — там настоящий MAC.
+# Строки, начинающиеся с #, игнорируются.
+# Пример:
+# Home WiFi = 02:11:22:33:44:55
 """,
         FAKE_NAMES to """# ФЕЙКОВЫЕ ИМЕНА УСТРОЙСТВ
 # Из этого списка будет случайно выбираться имя телефона, которое видит роутер

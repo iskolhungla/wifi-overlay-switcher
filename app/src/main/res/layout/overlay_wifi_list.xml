@@ -543,26 +543,6 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="10dp"
-            android:paddingBottom="2dp"
-            android:text="@string/settings_lists_dir_label"
-            android:textColor="#B0FFFFFF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/etListsDir"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="@string/settings_lists_dir_hint"
-            android:inputType="text"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#80FFFFFF"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:paddingTop="14dp"
             android:paddingBottom="2dp"
             android:text="@string/settings_adapter_label"

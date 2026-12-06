@@ -78,6 +78,7 @@ class WifiLogService : Service() {
     override fun onCreate() {
         super.onCreate()
         RootShell.init(this)
+        WorkDir.migrateOnce(this)
         startForegroundNotification()
         registerReceiver(receiver, IntentFilter(WifiManager.NETWORK_STATE_CHANGED_ACTION))
         registerReceiver(infoReceiver, IntentFilter().apply {

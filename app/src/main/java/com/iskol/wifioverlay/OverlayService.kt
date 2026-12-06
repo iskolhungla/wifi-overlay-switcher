@@ -73,6 +73,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         RootShell.init(this)
+        WorkDir.migrateOnce(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         startForegroundNotification()
@@ -282,7 +283,7 @@ class OverlayService : Service() {
             override fun afterTextChanged(s: android.text.Editable?) {
                 val path = s?.toString()?.trim().orEmpty()
                 if (path.isNotEmpty()) {
-                    AppSettings.setLogDirectory(this@OverlayService, path)
+                    AppSettings.setWorkDirectory(this@OverlayService, path)
                 }
             }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -392,9 +393,8 @@ class OverlayService : Service() {
         watch(etTrusted, ListFileStore.TRUSTED)
         watch(etNames, ListFileStore.FAKE_NAMES)
 
-        // Путь к папке списков: при смене пишем оба списка в новую папку, чтобы файлы там появились.
-        val etListsDir = view.findViewById<EditText>(R.id.etListsDir)
-        etListsDir.setText(AppSettings.getListsDirectoryRaw(this))
+        // Смена рабочей папки: пишем списки в новую папку, чтобы файлы там появились.
+        val etWorkDir = view.findViewById<EditText>(R.id.etLogDir)
         val moveRunnable = Runnable {
             val t1 = etTrusted.text.toString()
             val t2 = etNames.text.toString()
@@ -403,10 +403,9 @@ class OverlayService : Service() {
                 ListFileStore.write(this, ListFileStore.FAKE_NAMES, t2)
             }.start()
         }
-        etListsDir.addTextChangedListener(object : android.text.TextWatcher {
+        etWorkDir.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
                 if (loading) return
-                AppSettings.setListsDirectory(this@OverlayService, s?.toString()?.trim().orEmpty())
                 mainHandler.removeCallbacks(moveRunnable)
                 mainHandler.postDelayed(moveRunnable, 1500)
             }
@@ -864,9 +863,35 @@ class OverlayService : Service() {
             }
         }
 
+        if (network.isSaved || network.isConnected) addMacRow(fieldsContainer, network.ssid)
         setupDetailButtons(view, network)
         recycler.visibility = View.GONE
         detailContainer.visibility = View.VISIBLE
+    }
+
+    /** Строка «MAC сети»: показывает подменный MAC из mac_addresses.txt; нажатие — сгенерировать новый. */
+    private fun addMacRow(container: LinearLayout, ssid: String) {
+        val row = addDetailRow(container, getString(R.string.detail_mac), "…")
+        val tv = row.findViewById<TextView>(R.id.tvValue)
+        Thread {
+            val trusted = ListFileStore.read(this, ListFileStore.TRUSTED).contains(ssid)
+            val mac = MacPrivacy.macEntries(this)[ssid]
+            mainHandler.post {
+                if (trusted) {
+                    tv.text = getString(R.string.detail_mac_trusted)
+                    return@post
+                }
+                tv.text = mac?.let { "$it\n" + getString(R.string.detail_mac_tap) } ?: getString(R.string.detail_mac_auto)
+                row.setOnClickListener {
+                    tv.text = "…"
+                    Thread {
+                        val newMac = MacPrivacy.setNetworkMac(this, ssid)
+                        MacPrivacy.applyToSaved(this)
+                        mainHandler.post { tv.text = getString(R.string.detail_mac_new, newMac) }
+                    }.start()
+                }
+            }
+        }.start()
     }
 
     private fun setupDetailButtons(view: View, network: NetworkItem) {
