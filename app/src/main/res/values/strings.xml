@@ -93,4 +93,9 @@
     <string name="settings_lists_dir_hint">Пусто — та же папка, что у логов</string>
     <string name="settings_open_lists">Редактировать списки (доверенные сети, имена устройств)…</string>
     <string name="settings_lists_title">Списки</string>
+    <string name="detail_history">История</string>
+    <string name="detail_forget">Забыть</string>
+    <string name="detail_forget_confirm">Точно забыть?</string>
+    <string name="forgot_ok">Сеть «%1$s» забыта</string>
+    <string name="forgot_fail">Не удалось забыть «%1$s»</string>
 </resources>

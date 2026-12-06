@@ -15,6 +15,10 @@ object PasswordStore {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ssid, null)
     }
 
+    fun remove(context: Context, ssid: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(ssid).apply()
+    }
+
     fun put(context: Context, ssid: String, password: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()

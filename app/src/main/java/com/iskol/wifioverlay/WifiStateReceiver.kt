@@ -93,7 +93,8 @@ class WifiStateReceiver : BroadcastReceiver() {
         if (!isDuplicate) {
             ConnectionEventLog.addEvent(
                 context,
-                ConnectionEventLog.Entry(now, ssid, ConnectionEventLog.TYPE_CONNECTED, scanEntry?.frequency, width)
+                ConnectionEventLog.Entry(now, ssid, ConnectionEventLog.TYPE_CONNECTED, scanEntry?.frequency, width,
+                    fmt(dhcp?.ipAddress), linkSpeed?.takeIf { it > 0 })
             )
         }
         ConnectionEventLog.setLastConnectedSsid(context, ssid)

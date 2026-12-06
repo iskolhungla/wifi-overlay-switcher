@@ -220,6 +220,22 @@
             android:paddingTop="8dp">
 
             <Button
+                android:id="@+id/btnDetailHistory"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/detail_history"
+                android:textColor="#81C784" />
+
+            <Button
+                android:id="@+id/btnDetailForget"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/detail_forget"
+                android:textColor="#E57373" />
+
+            <Button
                 android:id="@+id/btnDetailCopyAll"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"

@@ -864,8 +864,65 @@ class OverlayService : Service() {
             }
         }
 
+        setupDetailButtons(view, network)
         recycler.visibility = View.GONE
         detailContainer.visibility = View.VISIBLE
+    }
+
+    private fun setupDetailButtons(view: View, network: NetworkItem) {
+        val btnHist = view.findViewById<Button>(R.id.btnDetailHistory)
+        val hasHistory = ConnectionEventLog.readForSsid(this, network.ssid).isNotEmpty()
+        btnHist.isEnabled = hasHistory
+        btnHist.alpha = if (hasHistory) 1f else 0.35f
+        btnHist.setOnClickListener { showHistory(network.ssid) }
+
+        val btnForget = view.findViewById<Button>(R.id.btnDetailForget)
+        btnForget.text = getString(R.string.detail_forget)
+        btnForget.visibility = if (network.isSaved) View.VISIBLE else View.GONE
+        var armed = false
+        btnForget.setOnClickListener {
+            if (!armed) {
+                armed = true
+                btnForget.text = getString(R.string.detail_forget_confirm)
+                mainHandler.postDelayed({
+                    armed = false
+                    btnForget.text = getString(R.string.detail_forget)
+                }, 4000)
+                return@setOnClickListener
+            }
+            btnForget.isEnabled = false
+            Thread {
+                val ok = forgetNetwork(network.ssid)
+                mainHandler.post {
+                    btnForget.isEnabled = true
+                    if (ok) {
+                        hideNetworkDetail()
+                        setStatus(getString(R.string.forgot_ok, network.ssid))
+                        refreshNetworks()
+                    } else {
+                        setStatus(getString(R.string.forgot_fail, network.ssid))
+                    }
+                }
+            }.start()
+        }
+    }
+
+    /** Удаляет сохранённую сеть через WifiManager (привилегированное приложение). */
+    @Suppress("DEPRECATION")
+    private fun forgetNetwork(ssid: String): Boolean {
+        return try {
+            val wm = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            val cfgs = (wm.configuredNetworks ?: emptyList()).filter { it.SSID?.trim('"') == ssid }
+            if (cfgs.isEmpty()) return false
+            var any = false
+            cfgs.forEach { if (wm.removeNetwork(it.networkId)) any = true }
+            if (any) PasswordStore.remove(this, ssid)
+            RootShell.timingLog("[forget] ssid=$ssid removed=$any")
+            any
+        } catch (e: Throwable) {
+            RootShell.timingLog("[forget] ssid=$ssid error=${e.message}")
+            false
+        }
     }
 
     private fun hideNetworkDetail() {
@@ -968,8 +1025,12 @@ class OverlayService : Service() {
             sb.append(formatDateTime(e.timestamp))
             if (ssid == null) sb.append("  ").append(e.ssid)
             if (connected) {
-                e.frequency?.let { sb.append("\nканал ").append(NetworkAdapter.frequencyToChannel(it)) }
-                e.channelWidthMhz?.let { sb.append(", ").append(it).append(" МГц") }
+                val parts = mutableListOf<String>()
+                e.ip?.let { parts.add("IP $it") }
+                e.frequency?.let { parts.add("канал ${NetworkAdapter.frequencyToChannel(it)}") }
+                e.channelWidthMhz?.let { parts.add("$it МГц") }
+                e.speedMbps?.let { parts.add("$it Мбит/с") }
+                if (parts.isNotEmpty()) sb.append("\n").append(parts.joinToString(", "))
             }
             list.addView(TextView(this).apply {
                 text = sb.toString()
