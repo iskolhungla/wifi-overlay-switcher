@@ -423,8 +423,8 @@ class OverlayService : Service() {
                 val r = MacPrivacy.applyToSaved(this)
                 val msg = if (!AppSettings.isMacPrivacyEnabled(this)) "Режим «Выключено» — менять нечего"
                 else if (r.note.isNotEmpty()) r.note
-                else "Сохранённых сетей: ${r.total}, изменено: ${r.updated}, ошибок: ${r.failed}, " +
-                    "доверенных в списке: ${r.trusted}. Новый MAC будет использован при следующем подключении к сети."
+                else "Политика записана (доверенных в списке: ${r.trusted}). Она применится к сохранённым сетям " +
+                    "при следующей перезагрузке телефона — до старта Wi-Fi. Для сетей, к которым подключаешься через приложение, действует сразу."
                 mainHandler.post { status.text = msg }
             }.start()
         }
@@ -898,7 +898,6 @@ class OverlayService : Service() {
                     if (ok) {
                         hideNetworkDetail()
                         setStatus(getString(R.string.forgot_ok, network.ssid))
-                        refreshNetworks()
                     } else {
                         setStatus(getString(R.string.forgot_fail, network.ssid))
                     }
@@ -907,22 +906,15 @@ class OverlayService : Service() {
         }
     }
 
-    /** Удаляет сохранённую сеть через WifiManager (привилегированное приложение). */
-    @Suppress("DEPRECATION")
+    /**
+     * Забыть сеть. Прямой WifiManager.removeNetwork не работает (нет NETWORK_SETTINGS), поэтому
+     * сеть ставится в очередь, а модуль удалит её из WifiConfigStore.xml при загрузке.
+     * Возвращает true, если очередь записана.
+     */
     private fun forgetNetwork(ssid: String): Boolean {
-        return try {
-            val wm = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            val cfgs = MacPrivacy.savedConfigs(this, wm).filter { it.SSID?.trim('"') == ssid }
-            if (cfgs.isEmpty()) return false
-            var any = false
-            cfgs.forEach { if (wm.removeNetwork(it.networkId)) any = true }
-            if (any) PasswordStore.remove(this, ssid)
-            RootShell.timingLog("[forget] ssid=$ssid removed=$any")
-            any
-        } catch (e: Throwable) {
-            RootShell.timingLog("[forget] ssid=$ssid error=${e.message}")
-            false
-        }
+        val ok = MacPrivacy.queueForget(this, ssid)
+        if (ok) PasswordStore.remove(this, ssid)
+        return ok
     }
 
     private fun hideNetworkDetail() {

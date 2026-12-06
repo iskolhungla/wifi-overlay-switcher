@@ -108,36 +108,56 @@ object MacPrivacy {
         RootShell.timingLog("[mac] connect ssid=$ssid want=$want applied=$ok")
     }
 
-    /** Применяет политику ко всем сохранённым сетям (блокирующий — вызывать из фонового потока). */
-    @Suppress("DEPRECATION")
-    fun applyToSaved(context: Context): Result {
-        ensureBypass()
-        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val trusted = ListFileStore.read(context, ListFileStore.TRUSTED).toSet()
-        val configs = savedConfigs(context, wm)
-        if (configs.isEmpty()) return Result(0, 0, 0, trusted.size, "система не отдала список сохранённых сетей")
+    private const val POLICY_DIR = "/data/adb/wifioverlay"
+    private const val POLICY_FILE = "$POLICY_DIR/mac_policy.txt"
 
-        var updated = 0
-        var failed = 0
-        for (cfg in configs) {
-            val ssid = cfg.SSID?.trim('"') ?: continue
-            val current = readSetting(cfg)
-            val want = if (AppSettings.isMacPrivacyEnabled(context)) desiredSetting(context, ssid, trusted) else null
-            if (want == null) continue
-            if (current == null) {
-                failed++
-                RootShell.timingLog("[mac] saved ssid=$ssid: поле $FIELD недоступно")
-                continue
-            }
-            if (current == want) continue
-            if (!writeSetting(cfg, want)) {
-                failed++
-                continue
-            }
-            val res = try { wm.updateNetwork(cfg) } catch (_: Throwable) { -1 }
-            RootShell.timingLog("[mac] saved ssid=$ssid cur=$current want=$want updateNetwork=$res")
-            if (res == -1) failed++ else updated++
+    private fun xmlEscape(v: String) = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\"", "&quot;").replace("'", "&apos;")
+
+    private fun readPolicyLines(): List<String> {
+        val (ok, out) = RootShell.execAsRoot("cat $POLICY_FILE", 5000)
+        return if (ok) out.lines().filter { it.isNotBlank() } else emptyList()
+    }
+
+    private fun writePolicyLines(context: Context, lines: List<String>): Boolean {
+        val tmp = java.io.File(context.filesDir, "mac_policy.tmp")
+        tmp.writeText(lines.joinToString("\n") + "\n")
+        val (ok, _) = RootShell.execAsRoot(
+            "mkdir -p $POLICY_DIR && cp \"${tmp.absolutePath}\" $POLICY_FILE && chmod 600 $POLICY_FILE", 8000
+        )
+        tmp.delete()
+        return ok
+    }
+
+    /**
+     * Записывает файл политики для post-fs-data.sh модуля: он при следующей загрузке правит
+     * WifiConfigStore.xml до старта системы (приложению система не даёт менять чужие сохранённые
+     * сети: нет права NETWORK_SETTINGS). Строки «F» (забыть сеть) сохраняются.
+     */
+    fun applyToSaved(context: Context): Result {
+        val trusted = ListFileStore.read(context, ListFileStore.TRUSTED)
+        val mode = when {
+            !AppSettings.isMacPrivacyEnabled(context) -> "keep"
+            AppSettings.isMacUntrustedNonPersistent(context) -> NON_PERSISTENT.toString()
+            else -> PERSISTENT.toString()
         }
-        return Result(configs.size, updated, failed, trusted.size, "")
+        val forgets = readPolicyLines().filter { it.startsWith("F\t") }
+        val lines = mutableListOf("default=$mode")
+        trusted.forEach { lines.add("T\t" + xmlEscape(it)) }
+        lines.addAll(forgets)
+        val ok = writePolicyLines(context, lines)
+        RootShell.timingLog("[mac] policy written ok=$ok mode=$mode trusted=${trusted.size} forget=${forgets.size}")
+        return Result(0, 0, if (ok) 0 else 1, trusted.size, if (ok) "" else "не удалось записать файл политики (root)")
+    }
+
+    /** Ставит сеть в очередь на удаление при следующей загрузке (см. [applyToSaved]). */
+    fun queueForget(context: Context, ssid: String): Boolean {
+        val lines = readPolicyLines().toMutableList()
+        val entry = "F\t" + xmlEscape(ssid)
+        if (lines.none { it.startsWith("default=") }) lines.add(0, "default=keep")
+        if (entry !in lines) lines.add(entry)
+        val ok = writePolicyLines(context, lines)
+        RootShell.timingLog("[forget] queued ssid=$ssid ok=$ok")
+        return ok
     }
 }

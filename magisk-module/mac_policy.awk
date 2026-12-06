@@ -1,0 +1,46 @@
+# Правит WifiConfigStore.xml по файлу политики. Только POSIX-awk (работает и в busybox).
+# Файл политики (1-й вход): строки
+#   default=0|1|2|keep   - значение MacRandomizationSetting для недоверенных сетей (keep = не менять)
+#   T<TAB>ssid           - доверенная сеть (значение 0 = настоящий MAC)
+#   F<TAB>ssid           - забыть сеть (блок <Network> удаляется)
+# SSID записаны в XML-экранировании (&quot; &amp; ...), как в самом файле.
+NR==FNR {
+    if ($0 ~ /^default=/) { def = substr($0, 9); next }
+    t = substr($0, 1, 1); s = substr($0, 3)
+    if (t == "T") trusted[s] = 1
+    else if (t == "F") forget[s] = 1
+    next
+}
+/^[ \t]*<Network>/ { inn = 1; n = 0; ssid = ""; found = 0 }
+inn {
+    buf[++n] = $0
+    if ($0 ~ /<string name="SSID">&quot;/) {
+        s = $0
+        sub(/^.*<string name="SSID">&quot;/, "", s)
+        sub(/&quot;<\/string>.*$/, "", s)
+        ssid = s
+    }
+    if ($0 ~ /<\/Network>/) {
+        inn = 0
+        nets++
+        if (ssid != "" && (ssid in forget)) {
+            dropped++
+        } else {
+            for (i = 1; i <= n; i++) {
+                line = buf[i]
+                if (def != "keep" && ssid != "" && line ~ /<int name="MacRandomizationSetting" value="[0-9]+" \/>/) {
+                    want = (ssid in trusted) ? 0 : def
+                    if (want ~ /^[0-2]$/ && line !~ ("value=\"" want "\"")) {
+                        sub(/value="[0-9]+"/, "value=\"" want "\"", line)
+                        changed++
+                    }
+                }
+                print line
+            }
+        }
+        next
+    }
+    next
+}
+{ print }
+END { printf "nets=%d changed=%d dropped=%d\n", nets, changed, dropped > "/dev/stderr" }
