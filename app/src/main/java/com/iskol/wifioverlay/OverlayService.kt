@@ -912,7 +912,7 @@ class OverlayService : Service() {
     private fun forgetNetwork(ssid: String): Boolean {
         return try {
             val wm = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            val cfgs = (wm.configuredNetworks ?: emptyList()).filter { it.SSID?.trim('"') == ssid }
+            val cfgs = MacPrivacy.savedConfigs(this, wm).filter { it.SSID?.trim('"') == ssid }
             if (cfgs.isEmpty()) return false
             var any = false
             cfgs.forEach { if (wm.removeNetwork(it.networkId)) any = true }

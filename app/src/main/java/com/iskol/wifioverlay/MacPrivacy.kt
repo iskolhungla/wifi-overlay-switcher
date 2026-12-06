@@ -36,6 +36,49 @@ object MacPrivacy {
         bypassDone = true
     }
 
+    /**
+     * Сохранённые сети из системы. Сначала скрытый getPrivilegedConfiguredNetworks()
+     * (для приложений с NETWORK_SETTINGS), затем обычный getConfiguredNetworks().
+     * Подробности пишет в timing-лог — на HyperOS обычный метод отдаёт пустой список.
+     */
+    @Suppress("DEPRECATION")
+    fun savedConfigs(context: Context, wm: WifiManager): List<WifiConfiguration> {
+        ensureBypass()
+        val perms = listOf(
+            "android.permission.NETWORK_SETTINGS",
+            "android.permission.NETWORK_SETUP_WIZARD",
+            "android.permission.OVERRIDE_WIFI_CONFIG",
+            "android.permission.ACCESS_FINE_LOCATION"
+        ).joinToString(" ") {
+            "${it.substringAfterLast('.')}=" +
+                (context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        }
+        var priv: List<WifiConfiguration>? = null
+        var privErr: String? = null
+        try {
+            val m = WifiManager::class.java.getMethod("getPrivilegedConfiguredNetworks")
+            @Suppress("UNCHECKED_CAST")
+            priv = m.invoke(wm) as? List<WifiConfiguration>
+        } catch (e: Throwable) {
+            privErr = (e.cause ?: e).toString()
+        }
+        var plain: List<WifiConfiguration>? = null
+        var plainErr: String? = null
+        try {
+            plain = wm.configuredNetworks
+        } catch (e: Throwable) {
+            plainErr = e.toString()
+        }
+        RootShell.timingLog(
+            "[mac] list perms: $perms | privileged=${priv?.size} ${privErr ?: ""} | plain=${plain?.size} ${plainErr ?: ""}"
+        )
+        return when {
+            !priv.isNullOrEmpty() -> priv
+            !plain.isNullOrEmpty() -> plain
+            else -> emptyList()
+        }
+    }
+
     fun desiredSetting(context: Context, ssid: String, trusted: Set<String>): Int = when {
         ssid in trusted -> NONE
         AppSettings.isMacUntrustedNonPersistent(context) -> NON_PERSISTENT
@@ -71,11 +114,7 @@ object MacPrivacy {
         ensureBypass()
         val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val trusted = ListFileStore.read(context, ListFileStore.TRUSTED).toSet()
-        val configs = try {
-            wm.configuredNetworks ?: emptyList()
-        } catch (e: Throwable) {
-            return Result(0, 0, 0, trusted.size, "не удалось получить список сетей: ${e.message}")
-        }
+        val configs = savedConfigs(context, wm)
         if (configs.isEmpty()) return Result(0, 0, 0, trusted.size, "система не отдала список сохранённых сетей")
 
         var updated = 0
