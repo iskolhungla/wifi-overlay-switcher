@@ -136,11 +136,9 @@ object MacPrivacy {
      */
     fun applyToSaved(context: Context): Result {
         val trusted = ListFileStore.read(context, ListFileStore.TRUSTED)
-        val mode = when {
-            !AppSettings.isMacPrivacyEnabled(context) -> "keep"
-            AppSettings.isMacUntrustedNonPersistent(context) -> NON_PERSISTENT.toString()
-            else -> PERSISTENT.toString()
-        }
+        // Система при загрузке сохраняет только значение 0 («настоящий MAC»); 1 и 2 сбрасывает в 3 («авто»).
+        // Поэтому в файле: доверенные → 0, остальные → 3 (авто: случайный MAC, постоянный для сети).
+        val mode = if (AppSettings.isMacPrivacyEnabled(context)) "3" else "keep"
         val forgets = readPolicyLines().filter { it.startsWith("F\t") }
         val lines = mutableListOf("default=$mode")
         trusted.forEach { lines.add("T\t" + xmlEscape(it)) }

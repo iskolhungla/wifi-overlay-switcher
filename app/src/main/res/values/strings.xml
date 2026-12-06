@@ -84,8 +84,8 @@
     <string name="settings_mac_label">Приватность MAC-адреса Wi-Fi. Доверенные сети из списка ниже всегда получают настоящий MAC; для остальных выберите режим:</string>
     <string name="settings_mac_off">Выключено — всё как настроено в системе</string>
     <string name="settings_mac_system">Включено: доверенные сети — настоящий MAC, остальные — скрыт</string>
-    <string name="settings_mac_nonpersistent">Чужие сети: новый случайный MAC при каждом подключении</string>
-    <string name="settings_mac_persistent">Чужие сети: случайный, но постоянный для сохранённой сети</string>
+    <string name="settings_mac_nonpersistent">Чужие сети: новый MAC при каждом подключении через это приложение (при загрузке система сводит к «авто»)</string>
+    <string name="settings_mac_persistent">Чужие сети: случайный, но постоянный для сети (авто системы)</string>
     <string name="settings_mac_trusted_label">Доверенные сети (по одной в строке; файл trusted_networks.txt в папке логов)</string>
     <string name="settings_mac_names_label">Список фейковых имён устройств (по одному в строке; файл fake_device_names.txt). Пока только хранится — подмена имени в сети будет после проверки</string>
     <string name="settings_mac_apply">Применить ко всем сохранённым сетям</string>

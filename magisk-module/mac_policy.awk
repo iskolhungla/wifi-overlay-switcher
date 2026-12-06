@@ -1,6 +1,6 @@
 # Правит WifiConfigStore.xml по файлу политики. Только POSIX-awk (работает и в busybox).
 # Файл политики (1-й вход): строки
-#   default=0|1|2|keep   - значение MacRandomizationSetting для недоверенных сетей (keep = не менять)
+#   default=0|1|2|3|keep - значение MacRandomizationSetting для недоверенных сетей (3 = «авто» системы; keep = не менять)
 #   T<TAB>ssid           - доверенная сеть (значение 0 = настоящий MAC)
 #   F<TAB>ssid           - забыть сеть (блок <Network> удаляется)
 # SSID записаны в XML-экранировании (&quot; &amp; ...), как в самом файле.
@@ -30,7 +30,7 @@ inn {
                 line = buf[i]
                 if (def != "keep" && ssid != "" && line ~ /<int name="MacRandomizationSetting" value="[0-9]+" \/>/) {
                     want = (ssid in trusted) ? 0 : def
-                    if (want ~ /^[0-2]$/ && line !~ ("value=\"" want "\"")) {
+                    if (want ~ /^[0-3]$/ && line !~ ("value=\"" want "\"")) {
                         sub(/value="[0-9]+"/, "value=\"" want "\"", line)
                         changed++
                     }
