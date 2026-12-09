@@ -110,4 +110,14 @@
     <string name="scanner_oui_update">Обновить базу MAC</string>
     <string name="scanner_row_label">Сканер сети</string>
     <string name="scanner_row_hint">нажми — найти устройства в этой сети</string>
+    <string name="scanner_run_button">Запустить сканер</string>
+    <string name="scan_history_button">Прошлые сканы</string>
+    <string name="scan_history_all_button">История сканирований (все сети)</string>
+    <string name="scan_note_label">Аннотация (в файл пишется строками с #)</string>
+    <string name="scanner_edit_hint">Название устройства (пусто — удалить)</string>
+    <string name="scanner_edit_save">Сохранить</string>
+    <string name="settings_lan_devices_label">Свои названия устройств в сети (MAC название; файл WiFi_switch-lan-devices.txt)</string>
+    <string name="scan_history_title_all">История сканирований</string>
+    <string name="scan_history_title_net">Сканы: %1$s</string>
+    <string name="scan_history_empty">Сканов пока нет. Запусти сканер в свойствах подключённой сети.</string>
 </resources>

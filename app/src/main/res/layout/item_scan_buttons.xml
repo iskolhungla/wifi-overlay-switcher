@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:paddingTop="4dp"
+    android:paddingBottom="8dp">
+
+    <Button
+        android:id="@+id/btnRunScanner"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_marginEnd="6dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_btn_yellow"
+        android:text="@string/scanner_run_button"
+        android:textAllCaps="false"
+        android:textColor="#FFD54F" />
+
+    <Button
+        android:id="@+id/btnScanHistory"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_btn_cyan"
+        android:text="@string/scan_history_button"
+        android:textAllCaps="false"
+        android:textColor="#4FC3F7" />
+</LinearLayout>

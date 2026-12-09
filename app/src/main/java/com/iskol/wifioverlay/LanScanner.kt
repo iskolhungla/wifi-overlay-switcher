@@ -244,6 +244,19 @@ object LanScanner {
         }
     }
 
+    /** Задаёт (или удаляет, если имя пустое) своё название устройства в WiFi_switch-lan-devices.txt. Блокирующий. */
+    fun setCustomName(context: Context, mac: String, name: String) {
+        val m = mac.lowercase()
+        val raw = ListFileStore.readRaw(context, ListFileStore.LAN_DEVICES)
+        val kept = raw.lines().filter { l ->
+            val t = l.trim()
+            t.isEmpty() || t.startsWith("#") || t.split(Regex("\\s+"))[0].lowercase() != m
+        }
+        var text = kept.joinToString("\n").trimEnd() + "\n"
+        if (name.isNotBlank()) text += "$m    ${name.trim()}\n"
+        ListFileStore.write(context, ListFileStore.LAN_DEVICES, text)
+    }
+
     private fun readOwnMac(): String {
         val (ok, out) = RootShell.execAsRoot("cat /sys/class/net/wlan0/address", 3000)
         return if (ok && out.trim().length == 17) out.trim().lowercase() else "?"

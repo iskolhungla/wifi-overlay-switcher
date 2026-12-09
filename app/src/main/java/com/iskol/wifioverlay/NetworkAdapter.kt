@@ -14,6 +14,8 @@ class NetworkAdapter(
 
     private val items = mutableListOf<NetworkItem>()
 
+    fun current(): List<NetworkItem> = items.toList()
+
     fun submit(newItems: List<NetworkItem>) {
         items.clear()
         items.addAll(newItems)

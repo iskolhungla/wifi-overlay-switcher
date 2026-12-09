@@ -221,12 +221,16 @@ class OverlayService : Service() {
         view.findViewById<MaxHeightScrollView>(R.id.scannerScroll).maxHeightPx =
             (resources.displayMetrics.heightPixels * 0.5f).toInt()
         view.findViewById<View>(R.id.btnScannerBack).setOnClickListener { hideScanner() }
+        view.findViewById<View>(R.id.btnScanListBack).setOnClickListener { hideScanList() }
+        view.findViewById<View>(R.id.btnScanViewBack).setOnClickListener { showScanList(scanListSsid, scanListFromDetail) }
+        view.findViewById<View>(R.id.btnScanNoteSave).setOnClickListener { saveScanNote() }
+        view.findViewById<View>(R.id.btnHistoryScans).setOnClickListener { showScanList(null, false) }
         view.findViewById<View>(R.id.btnOpenLists).setOnClickListener { showLists() }
         view.findViewById<View>(R.id.btnListsBack).setOnClickListener { hideLists() }
         view.findViewById<MaxHeightScrollView>(R.id.listsScroll).maxHeightPx =
             (resources.displayMetrics.heightPixels * 0.62f).toInt()
         // EditText внутри ScrollView: пока поле само может прокручиваться, не отдаём жест родителю.
-        listOf(R.id.etTrusted, R.id.etFakeNames).forEach { id ->
+        listOf(R.id.etTrusted, R.id.etFakeNames, R.id.etLanDevices).forEach { id ->
             view.findViewById<EditText>(id).setOnTouchListener { v, ev ->
                 if (v.canScrollVertically(-1) || v.canScrollVertically(1)) {
                     v.parent?.requestDisallowInterceptTouchEvent(true)
@@ -402,6 +406,7 @@ class OverlayService : Service() {
         val rgMode = view.findViewById<RadioGroup>(R.id.rgMacMode)
         val etTrusted = view.findViewById<EditText>(R.id.etTrusted)
         val etNames = view.findViewById<EditText>(R.id.etFakeNames)
+        val etLan = view.findViewById<EditText>(R.id.etLanDevices)
         val status = view.findViewById<TextView>(R.id.tvMacStatus)
 
         // Один выбор из трёх: выключено / новый MAC при каждом подключении / постоянный случайный для сети.
@@ -420,9 +425,11 @@ class OverlayService : Service() {
         Thread {
             val trusted = ListFileStore.readRaw(this, ListFileStore.TRUSTED)
             val names = ListFileStore.readRaw(this, ListFileStore.FAKE_NAMES)
+            val lan = ListFileStore.readRaw(this, ListFileStore.LAN_DEVICES)
             mainHandler.post {
                 etTrusted.setText(trusted)
                 etNames.setText(names)
+                etLan.setText(lan)
                 loading = false
             }
         }.start()
@@ -444,6 +451,7 @@ class OverlayService : Service() {
         }
         watch(etTrusted, ListFileStore.TRUSTED)
         watch(etNames, ListFileStore.FAKE_NAMES)
+        watch(etLan, ListFileStore.LAN_DEVICES)
 
         // Смена рабочей папки: пишем списки в новую папку, чтобы файлы там появились.
         val etWorkDir = view.findViewById<EditText>(R.id.etLogDir)
@@ -534,6 +542,7 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
         view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
         view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
+        hideScanPanels(view)
         val sc = view.findViewById<MaxHeightScrollView>(R.id.settingsContainer)
         sc.maxHeightPx = (resources.displayMetrics.heightPixels * 0.72).toInt()
         sc.scrollTo(0, 0)
@@ -555,6 +564,8 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.historyContainer).visibility = View.GONE
+        hideScanPanels(view)
+        view.findViewById<View>(R.id.scannerEdit).visibility = View.GONE
         view.findViewById<View>(R.id.scannerContainer).visibility = View.VISIBLE
         runScan(ssid)
     }
@@ -582,27 +593,8 @@ class OverlayService : Service() {
                     status.text = "Найдено устройств: ${r.rows.size} (${r.cidr})" +
                         (if (r.note.isNotEmpty()) "\n${r.note}" else "") +
                         "\nСохранено: ${LanScanner.LAST_FILE} (старые — в папке logs)"
-                    r.rows.forEach { row ->
-                        val sb = StringBuilder()
-                        sb.append(row.ip).append("  ").append(row.mac).append(if (row.own) "  ← этот девайс" else "")
-                        sb.append("\n  База: ").append(row.custom ?: "-")
-                        sb.append("\n  Хост: ").append(row.host ?: "-")
-                        sb.append("\n  Вендор: ").append(row.vendor)
-                        results.addView(TextView(this).apply {
-                            text = sb.toString()
-                            typeface = android.graphics.Typeface.MONOSPACE
-                            textSize = 12f
-                            setTextColor(
-                                when {
-                                    row.own -> 0xFF81C784.toInt()
-                                    row.custom != null -> 0xFFFFD54F.toInt()
-                                    else -> 0xFFFFFFFF.toInt()
-                                }
-                            )
-                            setPadding(0, 6, 0, 6)
-                            setOnClickListener { copyToClipboard("${row.ip} ${row.mac} ${row.host ?: ""} ${row.custom ?: ""}".trim()) }
-                        })
-                    }
+                    lastScanRows = r.rows
+                    renderScanRows()
                 }
             } catch (e: Throwable) {
                 mainHandler.post { status.text = "Ошибка сканирования: ${e.message}" }
@@ -610,6 +602,158 @@ class OverlayService : Service() {
                 scanning = false
                 mainHandler.post { setBusy(false) }
             }
+        }.start()
+    }
+
+    private var lastScanRows: List<LanScanner.Row> = emptyList()
+
+    private fun renderScanRows() {
+        val view = overlayView ?: return
+        val results = view.findViewById<LinearLayout>(R.id.scannerResults)
+        results.removeAllViews()
+        lastScanRows.forEach { row ->
+            val sb = StringBuilder()
+            sb.append(row.ip).append("  ").append(row.mac).append(if (row.own) "  ← этот девайс" else "")
+            sb.append("\n  База: ").append(row.custom ?: "-")
+            sb.append("\n  Хост: ").append(row.host ?: "-")
+            sb.append("\n  Вендор: ").append(row.vendor)
+            results.addView(TextView(this).apply {
+                text = sb.toString()
+                typeface = android.graphics.Typeface.MONOSPACE
+                textSize = 12f
+                setTextColor(
+                    when {
+                        row.own -> 0xFF81C784.toInt()
+                        row.custom != null -> 0xFFFFD54F.toInt()
+                        else -> 0xFFFFFFFF.toInt()
+                    }
+                )
+                setPadding(0, 6, 0, 6)
+                setOnClickListener { showNameEditor(row) }
+                setOnLongClickListener {
+                    copyToClipboard("${row.ip} ${row.mac} ${row.host ?: ""} ${row.custom ?: ""}".trim()); true
+                }
+            })
+        }
+    }
+
+    private fun showNameEditor(row: LanScanner.Row) {
+        val view = overlayView ?: return
+        view.findViewById<TextView>(R.id.tvEditMac).text = "${row.ip}  ${row.mac}  (${row.host ?: row.vendor})"
+        val et = view.findViewById<EditText>(R.id.etEditName)
+        et.setText(row.custom ?: "")
+        et.setSelection(et.text.length)
+        view.findViewById<View>(R.id.scannerEdit).visibility = View.VISIBLE
+        view.findViewById<View>(R.id.btnEditCancel).setOnClickListener {
+            view.findViewById<View>(R.id.scannerEdit).visibility = View.GONE
+        }
+        view.findViewById<View>(R.id.btnEditSave).setOnClickListener {
+            val name = et.text.toString().trim()
+            view.findViewById<View>(R.id.scannerEdit).visibility = View.GONE
+            Thread {
+                LanScanner.setCustomName(this, row.mac, name)
+                mainHandler.post {
+                    lastScanRows = lastScanRows.map {
+                        if (it.mac == row.mac) it.copy(custom = name.ifEmpty { null }) else it
+                    }
+                    renderScanRows()
+                }
+            }.start()
+        }
+    }
+
+    // ---- История сканирований ----
+
+    private var scanListSsid: String? = null
+    private var scanListFromDetail = false
+    private var scanViewPath: String? = null
+    private val scanDateFmt = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm:ss", java.util.Locale.getDefault())
+
+    private fun hideScanPanels(view: View) {
+        view.findViewById<View>(R.id.scanListContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.scanViewContainer).visibility = View.GONE
+    }
+
+    private fun showScanList(ssid: String?, fromDetail: Boolean) {
+        val view = overlayView ?: return
+        scanListSsid = ssid
+        scanListFromDetail = fromDetail
+        view.findViewById<TextView>(R.id.tvScanListTitle).text =
+            if (ssid == null) getString(R.string.scan_history_title_all) else getString(R.string.scan_history_title_net, ssid)
+        view.findViewById<MaxHeightScrollView>(R.id.scanListScroll).maxHeightPx =
+            (resources.displayMetrics.heightPixels * 0.55f).toInt()
+        listOf(R.id.recyclerNetworks, R.id.networkDetailContainer, R.id.settingsContainer, R.id.listsContainer,
+            R.id.historyContainer, R.id.scannerContainer).forEach { view.findViewById<View>(it).visibility = View.GONE }
+        view.findViewById<View>(R.id.scanViewContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.scanListContainer).visibility = View.VISIBLE
+        val items = view.findViewById<LinearLayout>(R.id.scanListItems)
+        items.removeAllViews()
+        items.addView(TextView(this).apply { text = "…"; setTextColor(0x80FFFFFF.toInt()) })
+        Thread {
+            val list = ScanHistory.list(this, ssid)
+            mainHandler.post {
+                items.removeAllViews()
+                if (list.isEmpty()) {
+                    items.addView(TextView(this).apply {
+                        text = getString(R.string.scan_history_empty)
+                        setTextColor(0x80FFFFFF.toInt()); textSize = 13f
+                    })
+                }
+                list.forEach { e ->
+                    val sb = StringBuilder()
+                    sb.append(if (e.time > 0) scanDateFmt.format(java.util.Date(e.time)) else "?")
+                    if (ssid == null) sb.append("  ").append(e.ssid)
+                    e.note?.let { sb.append("\n# ").append(it) }
+                    items.addView(TextView(this).apply {
+                        text = sb.toString()
+                        textSize = 13f
+                        setTextColor(if (e.note != null) 0xFFFFD54F.toInt() else 0xFFFFFFFF.toInt())
+                        setPadding(0, 10, 0, 10)
+                        setOnClickListener { showScanView(e) }
+                    })
+                }
+            }
+        }.start()
+    }
+
+    private fun hideScanList() {
+        val view = overlayView ?: return
+        view.findViewById<View>(R.id.scanListContainer).visibility = View.GONE
+        if (scanListFromDetail) view.findViewById<View>(R.id.networkDetailContainer).visibility = View.VISIBLE
+        else view.findViewById<View>(R.id.historyContainer).visibility = View.VISIBLE
+    }
+
+    private fun showScanView(e: ScanHistory.Entry) {
+        val view = overlayView ?: return
+        scanViewPath = e.path
+        view.findViewById<TextView>(R.id.tvScanViewTitle).text =
+            (if (e.time > 0) scanDateFmt.format(java.util.Date(e.time)) else "?") + "  " + e.ssid
+        view.findViewById<MaxHeightScrollView>(R.id.scanViewScroll).maxHeightPx =
+            (resources.displayMetrics.heightPixels * 0.38f).toInt()
+        val tv = view.findViewById<TextView>(R.id.tvScanView)
+        val et = view.findViewById<EditText>(R.id.etScanNote)
+        val st = view.findViewById<TextView>(R.id.tvScanNoteStatus)
+        tv.text = "…"; et.setText(""); st.text = ""
+        view.findViewById<View>(R.id.scanListContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.scanViewContainer).visibility = View.VISIBLE
+        Thread {
+            val text = ScanHistory.read(e.path)
+            mainHandler.post {
+                tv.text = ScanHistory.bodyOf(text)
+                et.setText(ScanHistory.noteOf(text))
+            }
+        }.start()
+    }
+
+    private fun saveScanNote() {
+        val view = overlayView ?: return
+        val path = scanViewPath ?: return
+        val note = view.findViewById<EditText>(R.id.etScanNote).text.toString()
+        val st = view.findViewById<TextView>(R.id.tvScanNoteStatus)
+        st.text = "…"
+        Thread {
+            val ok = ScanHistory.saveNote(this, path, note)
+            mainHandler.post { st.text = if (ok) "Сохранено в файл" else "Не удалось сохранить" }
         }.start()
     }
 
@@ -729,6 +873,7 @@ class OverlayService : Service() {
         setStatus(getString(R.string.scanning))
         setBusy(true)
         mainHandler.removeCallbacks(fallbackRefreshRunnable)
+        mainHandler.removeCallbacks(progressiveRunnable)
 
         if (mode == AppSettings.ScanMode.FAST) {
             // Быстро: только то, что уже есть в кэше системы и драйвера.
@@ -752,6 +897,17 @@ class OverlayService : Service() {
         }
 
         mainHandler.postDelayed(fallbackRefreshRunnable, waitMs)
+        // Пока идёт сканирование — раз в ~1,2 с подбираем найденные сети и показываем их сразу.
+        mainHandler.postDelayed(progressiveRunnable, 1000)
+    }
+
+    private val progressiveRunnable = object : Runnable {
+        override fun run() {
+            if (overlayView == null) return
+            if (System.currentTimeMillis() >= settleUntil - 400) return // дальше — итоговый опрос
+            if (!refreshing.get()) refreshNetworks(progressive = true)
+            mainHandler.postDelayed(this, 1200)
+        }
     }
 
     // Итоговый опрос после выдержки; если предыдущий ещё идёт — чуть подождать и повторить.
@@ -806,8 +962,20 @@ class OverlayService : Service() {
 
     private val refreshing = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    private fun refreshNetworks() {
-        mainHandler.removeCallbacks(fallbackRefreshRunnable)
+    /** Дополняет уже показанный список найденными сетями (во время сканирования сети появляются по мере нахождения). */
+    private fun publishMerged(newList: List<NetworkItem>) {
+        val map = LinkedHashMap<String, NetworkItem>()
+        adapter.current().forEach { map[it.ssid] = it }
+        newList.forEach { map[it.ssid] = it }
+        adapter.submit(
+            map.values.sortedWith(
+                compareByDescending<NetworkItem> { it.isConnected }.thenByDescending { it.level }
+            )
+        )
+    }
+
+    private fun refreshNetworks(progressive: Boolean = false) {
+        if (!progressive) mainHandler.removeCallbacks(fallbackRefreshRunnable)
         // Не запускаем второй параллельный опрос поверх идущего.
         if (!refreshing.compareAndSet(false, true)) return
         Thread {
@@ -844,12 +1012,16 @@ class OverlayService : Service() {
             // Сначала сразу показываем системный список, индикатор гасим — дальше ничего не блокирует.
             val quick = build(emptyList())
             mainHandler.post {
-                adapter.submit(quick)
-                setBusy(false)
-                setStatus(
-                    if (quick.isEmpty()) getString(R.string.no_networks)
-                    else getString(R.string.networks_found, quick.size)
-                )
+                if (progressive) {
+                    if (quick.isNotEmpty()) publishMerged(quick)
+                } else {
+                    adapter.submit(quick)
+                    setBusy(false)
+                    setStatus(
+                        if (quick.isEmpty()) getString(R.string.no_networks)
+                        else getString(R.string.networks_found, quick.size)
+                    )
+                }
             }
 
             // Затем (с таймаутом) читаем кэш драйвера, объединяем и запоминаем ширину каналов.
@@ -862,12 +1034,16 @@ class OverlayService : Service() {
                 saveWidthCache(widthCache)
                 val full = build(iwNets)
                 mainHandler.post {
-                    adapter.submit(full)
-                    setStatus(getString(R.string.networks_found, full.size))
+                    if (progressive) {
+                        publishMerged(full)
+                    } else {
+                        adapter.submit(full)
+                        setStatus(getString(R.string.networks_found, full.size))
+                    }
                 }
             }
           } catch (e: Throwable) {
-            mainHandler.post {
+            if (!progressive) mainHandler.post {
                 setBusy(false)
                 setStatus(getString(R.string.no_networks))
             }
@@ -965,14 +1141,14 @@ class OverlayService : Service() {
 
         when {
             network.isConnected -> {
-                addDetailRow(fieldsContainer, getString(R.string.scanner_row_label), getString(R.string.scanner_row_hint))
-                    .setOnClickListener { showScanner(network.ssid) }
+                addScanButtons(fieldsContainer, network.ssid, true)
                 collectLiveConnectionInfo().forEach { (label, value) ->
                     addDetailRow(fieldsContainer, label, value)
                 }
                 addConnectionDurationRow(fieldsContainer, network.ssid)
             }
             network.isSaved -> {
+                addScanButtons(fieldsContainer, network.ssid, false)
                 val history = SystemConnectionHistory.historyFor(network.ssid)
                 val snapshot = NetworkSnapshotStore.get(this, network.ssid)
                 if (history != null || snapshot != null) {
@@ -1008,6 +1184,15 @@ class OverlayService : Service() {
         setupDetailButtons(view, network)
         recycler.visibility = View.GONE
         detailContainer.visibility = View.VISIBLE
+    }
+
+    /** Кнопки сканера: «Запустить сканер» (только для подключённой сети) и «Прошлые сканы». */
+    private fun addScanButtons(container: LinearLayout, ssid: String, canScan: Boolean) {
+        val row = LayoutInflater.from(this).inflate(R.layout.item_scan_buttons, container, false)
+        val run = row.findViewById<Button>(R.id.btnRunScanner)
+        if (canScan) run.setOnClickListener { showScanner(ssid) } else run.visibility = View.GONE
+        row.findViewById<Button>(R.id.btnScanHistory).setOnClickListener { showScanList(ssid, true) }
+        container.addView(row)
     }
 
     /** Строка «MAC сети»: показывает подменный MAC из mac_addresses.txt; нажатие — сгенерировать новый. */
@@ -1203,6 +1388,8 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
+        hideScanPanels(view)
+        view.findViewById<View>(R.id.btnHistoryScans).visibility = if (ssid == null) View.VISIBLE else View.GONE
         container.visibility = View.VISIBLE
     }
 
