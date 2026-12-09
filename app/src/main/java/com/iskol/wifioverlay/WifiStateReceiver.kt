@@ -65,6 +65,7 @@ class WifiStateReceiver : BroadcastReceiver() {
 
     private fun recordConnection(context: Context, bssid: String?) {
         val ssid = RootWifiControl.currentSsid() ?: return
+        CurrentWifi.remember(context, ssid)
         try { HostnameSpoofer.onConnected(context, bssid, ssid) } catch (_: Throwable) {}
         val now = System.currentTimeMillis()
         val lastEvent = ConnectionEventLog.readAll(context).lastOrNull()

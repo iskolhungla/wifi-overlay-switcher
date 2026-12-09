@@ -136,6 +136,11 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (overlayView == null) {
             showOverlay()
+            // Текущая сеть уже известна — показываем её сразу, остальные появятся после сканирования.
+            try {
+                CurrentWifi.quickItem(this, loadWidthCache())?.let { adapter.submit(listOf(it)) }
+            } catch (_: Throwable) {
+            }
         }
         triggerScan()
         return START_NOT_STICKY

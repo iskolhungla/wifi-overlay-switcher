@@ -160,6 +160,7 @@ class WifiLogService : Service() {
                 if (ssid.isBlank() || ssid == "<unknown ssid>") {
                     ssid = RootWifiControl.currentSsid() ?: ""
                 }
+                if (ssid.isNotBlank()) CurrentWifi.remember(this, ssid)
                 title = ssid.ifBlank { getString(R.string.notif_unknown_network) }
 
                 var freq = info?.frequency ?: -1

@@ -144,8 +144,13 @@ object AppSettings {
     }
 
     /** Настоящее имя устройства: возвращается в доверенных сетях. */
-    fun getRealDeviceName(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_REAL_NAME, "") ?: ""
+    const val DEFAULT_REAL_NAME = "RedmiNote-14-Pro"
+
+    fun getRealDeviceName(context: Context): String {
+        val v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_REAL_NAME, null)
+        // Не задано или осталось тестовое имя из опыта — используем настоящее по умолчанию.
+        return if (v == null || v == "TestPhone-1") DEFAULT_REAL_NAME else v
+    }
 
     fun setRealDeviceName(context: Context, v: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_REAL_NAME, v).apply()
