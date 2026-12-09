@@ -16,6 +16,7 @@ object ListFileStore {
     const val LEGACY_FAKE_NAMES = "fake_device_names.txt"
     const val HOST_PREFIX = "WiFi_switch-hostname-"
     const val MAC_ADDRESSES = "mac_addresses.txt"
+    const val LAN_DEVICES = "WiFi_switch-lan-devices.txt"
 
     private val TEMPLATES = mapOf(
         TRUSTED to """# ДОВЕРЕННЫЕ СЕТИ
@@ -27,6 +28,14 @@ object ListFileStore {
 # Home WiFi
 # Gaspar
 # Моя сеть 5G
+""",
+        LAN_DEVICES to """# СВОИ НАЗВАНИЯ УСТРОЙСТВ В СЕТИ (для сканера сети)
+# Формат строки: MAC-адрес (любой регистр), пробел или TAB, ваше название.
+# Названия из этого файла показываются в результатах сканера в графе «База».
+# Строки, начинающиеся с #, игнорируются.
+# Примеры (уберите # перед строкой, чтобы включить):
+# 6c:68:a4:2f:ac:f2    Роутер (шлюз)
+# 10:a5:d0:0e:05:1e    TV Box
 """,
         MAC_ADDRESSES to """# ПОДМЕННЫЕ MAC-АДРЕСА СЕТЕЙ
 # Для каждой сети можно задать свой постоянный подменный MAC. Формат строки:

@@ -218,6 +218,9 @@ class OverlayService : Service() {
         try { WifiLogService.start(this) } catch (_: Exception) {}
         view.findViewById<View>(R.id.btnSettingsClose).setOnClickListener { hideSettings() }
         view.findViewById<View>(R.id.btnSettingsBack).setOnClickListener { hideSettings() }
+        view.findViewById<MaxHeightScrollView>(R.id.scannerScroll).maxHeightPx =
+            (resources.displayMetrics.heightPixels * 0.5f).toInt()
+        view.findViewById<View>(R.id.btnScannerBack).setOnClickListener { hideScanner() }
         view.findViewById<View>(R.id.btnOpenLists).setOnClickListener { showLists() }
         view.findViewById<View>(R.id.btnListsBack).setOnClickListener { hideLists() }
         view.findViewById<MaxHeightScrollView>(R.id.listsScroll).maxHeightPx =
@@ -529,10 +532,95 @@ class OverlayService : Service() {
     private fun showSettings() {
         val view = overlayView ?: return
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
+        view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
         val sc = view.findViewById<MaxHeightScrollView>(R.id.settingsContainer)
         sc.maxHeightPx = (resources.displayMetrics.heightPixels * 0.72).toInt()
         sc.scrollTo(0, 0)
         sc.visibility = View.VISIBLE
+    }
+
+    // ---- Сканер сети ----
+
+    private var scanning = false
+
+    private fun showScanner(ssid: String) {
+        val view = overlayView ?: return
+        view.findViewById<TextView>(R.id.tvScannerTitle).text = getString(R.string.scanner_title) + ": " + ssid
+        view.findViewById<TextView>(R.id.tvScannerOui).text = OuiDb.dateLabel(this)
+        view.findViewById<View>(R.id.btnScannerRun).setOnClickListener { runScan(ssid) }
+        view.findViewById<View>(R.id.btnScannerOui).setOnClickListener { updateOui() }
+        view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
+        view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.historyContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.scannerContainer).visibility = View.VISIBLE
+        runScan(ssid)
+    }
+
+    private fun hideScanner() {
+        val view = overlayView ?: return
+        view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.networkDetailContainer).visibility = View.VISIBLE
+    }
+
+    private fun runScan(ssid: String) {
+        val view = overlayView ?: return
+        if (scanning) return
+        scanning = true
+        val status = view.findViewById<TextView>(R.id.tvScannerStatus)
+        val results = view.findViewById<LinearLayout>(R.id.scannerResults)
+        results.removeAllViews()
+        status.text = "Сканирование…"
+        setBusy(true)
+        Thread {
+            try {
+                val r = LanScanner.scan(this, ssid) { msg -> mainHandler.post { status.text = msg } }
+                LanScanner.save(this, r)
+                mainHandler.post {
+                    status.text = "Найдено устройств: ${r.rows.size} (${r.cidr})" +
+                        (if (r.note.isNotEmpty()) "\n${r.note}" else "") +
+                        "\nСохранено: ${LanScanner.LAST_FILE} (старые — в папке logs)"
+                    r.rows.forEach { row ->
+                        val sb = StringBuilder()
+                        sb.append(row.ip).append("  ").append(row.mac).append(if (row.own) "  ← этот девайс" else "")
+                        sb.append("\n  База: ").append(row.custom ?: "-")
+                        sb.append("\n  Хост: ").append(row.host ?: "-")
+                        sb.append("\n  Вендор: ").append(row.vendor)
+                        results.addView(TextView(this).apply {
+                            text = sb.toString()
+                            typeface = android.graphics.Typeface.MONOSPACE
+                            textSize = 12f
+                            setTextColor(
+                                when {
+                                    row.own -> 0xFF81C784.toInt()
+                                    row.custom != null -> 0xFFFFD54F.toInt()
+                                    else -> 0xFFFFFFFF.toInt()
+                                }
+                            )
+                            setPadding(0, 6, 0, 6)
+                            setOnClickListener { copyToClipboard("${row.ip} ${row.mac} ${row.host ?: ""} ${row.custom ?: ""}".trim()) }
+                        })
+                    }
+                }
+            } catch (e: Throwable) {
+                mainHandler.post { status.text = "Ошибка сканирования: ${e.message}" }
+            } finally {
+                scanning = false
+                mainHandler.post { setBusy(false) }
+            }
+        }.start()
+    }
+
+    private fun updateOui() {
+        val view = overlayView ?: return
+        val tv = view.findViewById<TextView>(R.id.tvScannerOui)
+        tv.text = "Скачиваю…"
+        Thread {
+            val (ok, msg) = OuiDb.update(this)
+            mainHandler.post { tv.text = if (ok) OuiDb.dateLabel(this) + " — " + msg else "Не удалось: $msg" }
+        }.start()
     }
 
     private fun showLists() {
@@ -877,6 +965,8 @@ class OverlayService : Service() {
 
         when {
             network.isConnected -> {
+                addDetailRow(fieldsContainer, getString(R.string.scanner_row_label), getString(R.string.scanner_row_hint))
+                    .setOnClickListener { showScanner(network.ssid) }
                 collectLiveConnectionInfo().forEach { (label, value) ->
                     addDetailRow(fieldsContainer, label, value)
                 }
@@ -1112,6 +1202,7 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
         view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE
         view.findViewById<View>(R.id.listsContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
         container.visibility = View.VISIBLE
     }
 

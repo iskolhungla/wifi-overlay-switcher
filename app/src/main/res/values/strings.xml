@@ -105,4 +105,9 @@
     <string name="detail_mac_new">%1$s\nЗаписан в mac_addresses.txt, вступит в силу после перезагрузки</string>
     <string name="settings_host_spoof">Подмена имени устройства для роутера (DHCP): фейковое — в чужих сетях, настоящее — в доверенных</string>
     <string name="settings_real_name_label">Настоящее имя устройства (возвращается в доверенных сетях)</string>
+    <string name="scanner_title">Сканер сети</string>
+    <string name="scanner_run">Сканировать</string>
+    <string name="scanner_oui_update">Обновить базу MAC</string>
+    <string name="scanner_row_label">Сканер сети</string>
+    <string name="scanner_row_hint">нажми — найти устройства в этой сети</string>
 </resources>
