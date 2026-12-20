@@ -305,6 +305,7 @@ class OverlayService : Service() {
 
         setupMacControls(view)
         setupHostControls(view)
+        setupArchiveControls(view)
 
         val rgScanMode = view.findViewById<RadioGroup>(R.id.rgScanMode)
         when (AppSettings.getScanMode(this)) {
@@ -358,6 +359,70 @@ class OverlayService : Service() {
         }.start()
 
         setupHtFixControls(view)
+    }
+
+    private var knownSaved: Set<String> = emptySet()
+    private var archiveExpanded = false
+
+    private fun setupArchiveControls(view: View) {
+        val cb = view.findViewById<CheckBox>(R.id.cbArchive)
+        val et = view.findViewById<EditText>(R.id.etArchiveHours)
+        cb.isChecked = AppSettings.isArchiveEnabled(this)
+        et.setText(AppSettings.getArchiveHours(this).toString())
+        cb.setOnCheckedChangeListener { _, checked ->
+            AppSettings.setArchiveEnabled(this, checked)
+            updateArchive()
+        }
+        et.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                s?.toString()?.toIntOrNull()?.let { AppSettings.setArchiveHours(this@OverlayService, it); updateArchive() }
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+        view.findViewById<View>(R.id.tvArchiveHeader).setOnClickListener {
+            archiveExpanded = !archiveExpanded
+            updateArchive()
+        }
+    }
+
+    private fun ageText(ms: Long): String {
+        val min = (ms / 60000).coerceAtLeast(0)
+        return if (min < 60) "$min мин назад" else "${min / 60} ч ${min % 60} мин назад"
+    }
+
+    /** Архивный блок внизу списка: точки из прошлых сканов, которых нет в текущем списке. */
+    private fun updateArchive() {
+        val view = overlayView ?: return
+        val box = view.findViewById<View>(R.id.archiveContainer)
+        if (!AppSettings.isArchiveEnabled(this)) { box.visibility = View.GONE; return }
+        val current = adapter.current().map { it.ssid }.toSet()
+        val list = SeenNetworks.recent(this, AppSettings.getArchiveHours(this), current)
+        if (list.isEmpty()) { box.visibility = View.GONE; return }
+        box.visibility = View.VISIBLE
+        val header = view.findViewById<TextView>(R.id.tvArchiveHeader)
+        header.text = getString(if (archiveExpanded) R.string.archive_header_expanded else R.string.archive_header_collapsed, list.size)
+        val scroll = view.findViewById<MaxHeightScrollView>(R.id.archiveScroll)
+        scroll.maxHeightPx = (resources.displayMetrics.heightPixels * 0.28f).toInt()
+        val items = view.findViewById<LinearLayout>(R.id.archiveItems)
+        items.removeAllViews()
+        if (!archiveExpanded) { scroll.visibility = View.GONE; return }
+        scroll.visibility = View.VISIBLE
+        val now = System.currentTimeMillis()
+        list.forEach { s ->
+            val item = NetworkItem(s.ssid, s.secured, s.rssi, s.frequency, s.widthMhz, false, knownSaved.contains(s.ssid))
+            val ch = if (s.frequency > 0) "канал ${NetworkAdapter.frequencyToChannel(s.frequency)}" else ""
+            val w = s.widthMhz?.let { ", $it МГц" } ?: ""
+            items.addView(TextView(this).apply {
+                text = s.ssid + (if (s.secured) "  \uD83D\uDD12" else "") + (if (knownSaved.contains(s.ssid)) "  ★" else "") +
+                    "\n  ${ageText(now - s.time)} · ${s.rssi} дБм · $ch$w"
+                textSize = 13f
+                setTextColor(0xFFB0BEC5.toInt())
+                setPadding(8, 10, 8, 10)
+                setOnClickListener { onNetworkSelected(item) }
+                setOnLongClickListener { showNetworkDetail(item); true }
+            })
+        }
     }
 
     private fun setupHostControls(view: View) {
@@ -984,6 +1049,7 @@ class OverlayService : Service() {
             BssidStore.learn(this, scanEntries.map { it.bssid to it.ssid })
             val currentSsid = RootWifiControl.currentSsid()
             val savedNames = RootWifiControl.listSavedNetworkNames()
+            knownSaved = savedNames.toSet()
             val widthCache = loadWidthCache()
 
             // Объединяем системный список и кэш драйвера (iw): сеть, пропавшая из одного, может быть в другом.
@@ -1016,6 +1082,8 @@ class OverlayService : Service() {
                     if (quick.isNotEmpty()) publishMerged(quick)
                 } else {
                     adapter.submit(quick)
+                    SeenNetworks.record(this, quick)
+                    updateArchive()
                     setBusy(false)
                     setStatus(
                         if (quick.isEmpty()) getString(R.string.no_networks)
@@ -1038,6 +1106,8 @@ class OverlayService : Service() {
                         publishMerged(full)
                     } else {
                         adapter.submit(full)
+                        SeenNetworks.record(this, full)
+                        updateArchive()
                         setStatus(getString(R.string.networks_found, full.size))
                     }
                 }
@@ -1372,6 +1442,7 @@ class OverlayService : Service() {
                 e.ip?.let { parts.add("IP $it") }
                 e.frequency?.let { parts.add("канал ${NetworkAdapter.frequencyToChannel(it)}") }
                 e.channelWidthMhz?.let { parts.add("$it МГц") }
+                e.rssi?.let { parts.add("$it дБм") }
                 e.speedMbps?.let { parts.add("$it Мбит/с") }
                 if (parts.isNotEmpty()) sb.append("\n").append(parts.joinToString(", "))
             }

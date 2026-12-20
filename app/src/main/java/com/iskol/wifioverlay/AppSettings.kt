@@ -133,6 +133,24 @@ object AppSettings {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_MAC_NON_PERSISTENT, value).apply()
     }
 
+    private const val KEY_ARCHIVE = "show_archive_networks"
+    private const val KEY_ARCHIVE_HOURS = "archive_hours"
+
+    fun isArchiveEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ARCHIVE, false)
+
+    fun setArchiveEnabled(context: Context, v: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ARCHIVE, v).apply()
+    }
+
+    /** Через сколько часов «протухает» архивная точка (по умолчанию сутки). */
+    fun getArchiveHours(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ARCHIVE_HOURS, 24).coerceIn(1, 720)
+
+    fun setArchiveHours(context: Context, v: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_ARCHIVE_HOURS, v.coerceIn(1, 720)).apply()
+    }
+
     private const val KEY_HOST_SPOOF = "host_spoof_enabled"
     private const val KEY_REAL_NAME = "real_device_name"
 

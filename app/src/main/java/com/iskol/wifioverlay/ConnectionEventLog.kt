@@ -24,7 +24,8 @@ object ConnectionEventLog {
         val frequency: Int?,
         val channelWidthMhz: Int?,
         val ip: String? = null,
-        val speedMbps: Int? = null
+        val speedMbps: Int? = null,
+        val rssi: Int? = null
     )
 
     fun addEvent(context: Context, entry: Entry) {
@@ -51,7 +52,8 @@ object ConnectionEventLog {
                     frequency = if (o.has("f")) o.getInt("f") else null,
                     channelWidthMhz = if (o.has("w")) o.getInt("w") else null,
                     ip = if (o.has("i")) o.getString("i") else null,
-                    speedMbps = if (o.has("v")) o.getInt("v") else null
+                    speedMbps = if (o.has("v")) o.getInt("v") else null,
+                    rssi = if (o.has("r")) o.getInt("r") else null
                 )
             }
         } catch (ex: Exception) {
@@ -73,6 +75,7 @@ object ConnectionEventLog {
             e.channelWidthMhz?.let { o.put("w", it) }
             e.ip?.let { o.put("i", it) }
             e.speedMbps?.let { o.put("v", it) }
+            e.rssi?.let { o.put("r", it) }
             arr.put(o)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

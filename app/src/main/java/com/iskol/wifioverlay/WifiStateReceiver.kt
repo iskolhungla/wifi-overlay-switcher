@@ -80,6 +80,8 @@ class WifiStateReceiver : BroadcastReceiver() {
         val dhcp = wifiManager.dhcpInfo
         @Suppress("DEPRECATION")
         val linkSpeed = wifiManager.connectionInfo?.linkSpeed
+        @Suppress("DEPRECATION")
+        val rssi = scanEntry?.rssi ?: wifiManager.connectionInfo?.rssi?.takeIf { it > -127 }
 
         fun fmt(ip: Int?): String? = if (ip != null && ip != 0) Formatter.formatIpAddress(ip) else null
 
@@ -102,7 +104,7 @@ class WifiStateReceiver : BroadcastReceiver() {
             ConnectionEventLog.addEvent(
                 context,
                 ConnectionEventLog.Entry(now, ssid, ConnectionEventLog.TYPE_CONNECTED, scanEntry?.frequency, width,
-                    fmt(dhcp?.ipAddress), linkSpeed?.takeIf { it > 0 })
+                    fmt(dhcp?.ipAddress), linkSpeed?.takeIf { it > 0 }, rssi)
             )
         }
         ConnectionEventLog.setLastConnectedSsid(context, ssid)

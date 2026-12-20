@@ -125,6 +125,37 @@
         android:maxHeight="420dp" />
 
     <LinearLayout
+        android:id="@+id/archiveContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvArchiveHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_btn_cyan"
+            android:padding="10dp"
+            android:textColor="#4FC3F7"
+            android:textSize="13sp" />
+
+        <com.iskol.wifioverlay.MaxHeightScrollView
+            android:id="@+id/archiveScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/archiveItems"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </com.iskol.wifioverlay.MaxHeightScrollView>
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/passwordPromptContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -535,6 +566,33 @@
             android:layout_height="wrap_content"
             android:textColor="#B0FFFFFF"
             android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/cbArchive"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:buttonTint="#FFFFFF"
+            android:text="@string/settings_archive"
+            android:textColor="#FFFFFF" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:paddingBottom="2dp"
+            android:text="@string/settings_archive_hours_label"
+            android:textColor="#B0FFFFFF"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etArchiveHours"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
 
         <TextView
             android:layout_width="match_parent"

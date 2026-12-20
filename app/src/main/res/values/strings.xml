@@ -46,7 +46,7 @@
     <string name="detail_network_params">Параметры сети</string>
     <string name="settings">Настройки</string>
     <string name="settings_title">Настройки</string>
-    <string name="build_version">Сборка: %1$s (код %2$d)</string>
+    <string name="build_version">Версия %1$s (сборка %2$d)</string>
     <string name="log_channel_name">Журнал подключений WiFi Overlay</string>
     <string name="log_notification_title">Ведётся журнал подключений</string>
     <string name="settings_connect_mode_label">Способ подключения</string>
@@ -120,4 +120,8 @@
     <string name="scan_history_title_all">История сканирований</string>
     <string name="scan_history_title_net">Сканы: %1$s</string>
     <string name="scan_history_empty">Сканов пока нет. Запусти сканер в свойствах подключённой сети.</string>
+    <string name="settings_archive">Показывать внизу точки из прошлых сканов, не найденные сейчас (архив) — можно попробовать подключиться</string>
+    <string name="settings_archive_hours_label">Через сколько часов архивная точка исчезает из архива</string>
+    <string name="archive_header_collapsed">Не найдены при скане (архив): %1$d ▸</string>
+    <string name="archive_header_expanded">Не найдены при скане (архив): %1$d ▾</string>
 </resources>
