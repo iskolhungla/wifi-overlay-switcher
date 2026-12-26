@@ -103,15 +103,15 @@ object ExtInfoTracker {
             synchronized(this) { if (g == gen) cancelLocked() }
             return
         }
-        val info = try { ExtInfoFetcher.fetch(net) } catch (_: Exception) { null }
+        val fetched = try { ExtInfoFetcher.fetch(net) } catch (_: Exception) { null }
+        var stale = false
         synchronized(this) {
-            if (g != gen) return // за время запроса сеть сменилась — результат чужой, выбрасываем
-            if (info == null) {
-                schedule(ctx, ssid, at, n + 1, g)
-                return
-            }
-            future = null
+            if (g != gen) stale = true // за время запроса сеть сменилась — результат чужой, выбрасываем
+            else if (fetched == null) schedule(ctx, ssid, at, n + 1, g)
+            else future = null
         }
+        if (stale || fetched == null) return
+        val info: ExtInfo = fetched
         ConnectionEventLog.updateExt(ctx, at, ssid, info)
         if (AppSettings.isConnectionLogEnabled(ctx)) {
             val ts = SimpleDateFormat("yyyy.MM.dd HH:mm:ss", Locale.getDefault()).format(System.currentTimeMillis())
