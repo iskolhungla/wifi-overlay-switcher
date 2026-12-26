@@ -124,4 +124,16 @@
     <string name="settings_archive_hours_label">Через сколько часов архивная точка исчезает из архива</string>
     <string name="archive_header_collapsed">Не найдены при скане (архив): %1$d ▸</string>
     <string name="archive_header_expanded">Не найдены при скане (архив): %1$d ▾</string>
+    <string name="speed_title">Замер скорости</string>
+    <string name="speed_stop">Остановить</string>
+    <string name="speed_no_wifi">Нет подключения к Wi‑Fi — замер невозможен</string>
+    <string name="speed_info_loading">Определяю внешний IP…</string>
+    <string name="speed_info_fail">Внешний IP не определён (нет интернета?)</string>
+    <string name="speed_servers_loading">Загружаю список серверов LibreSpeed…</string>
+    <string name="speed_servers_fail">Не удалось загрузить список серверов</string>
+    <string name="speed_pick">Выберите сервер для замера:</string>
+    <string name="detail_ext_ip">Внешний IP</string>
+    <string name="detail_ext_isp">Провайдер</string>
+    <string name="detail_ext_geo">Гео</string>
+    <string name="detail_ext_pending">ещё не определён — идут повторные попытки</string>
 </resources>

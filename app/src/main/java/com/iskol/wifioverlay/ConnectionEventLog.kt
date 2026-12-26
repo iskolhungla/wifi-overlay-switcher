@@ -25,9 +25,13 @@ object ConnectionEventLog {
         val channelWidthMhz: Int?,
         val ip: String? = null,
         val speedMbps: Int? = null,
-        val rssi: Int? = null
+        val rssi: Int? = null,
+        val extIp: String? = null,
+        val isp: String? = null,
+        val geo: String? = null
     )
 
+    @Synchronized
     fun addEvent(context: Context, entry: Entry) {
         val events = readAll(context).toMutableList()
         events.add(entry)
@@ -37,6 +41,20 @@ object ConnectionEventLog {
         }
         saveAll(context, events)
     }
+
+    /** Дописывает внешний IP/провайдера/гео в запись подключения с меткой [ts]. */
+    @Synchronized
+    fun updateExt(context: Context, ts: Long, ssid: String, info: ExtInfo) {
+        val events = readAll(context).toMutableList()
+        val i = events.indexOfLast { it.timestamp == ts && it.ssid == ssid && it.eventType == TYPE_CONNECTED }
+        if (i < 0) return
+        events[i] = events[i].copy(extIp = info.ip, isp = info.isp, geo = info.geo)
+        saveAll(context, events)
+    }
+
+    /** Последняя запись подключения к сети, где известен внешний IP. */
+    fun lastExt(context: Context, ssid: String): Entry? =
+        readForSsid(context, ssid).firstOrNull { it.eventType == TYPE_CONNECTED && it.extIp != null }
 
     fun readAll(context: Context): List<Entry> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -53,7 +71,10 @@ object ConnectionEventLog {
                     channelWidthMhz = if (o.has("w")) o.getInt("w") else null,
                     ip = if (o.has("i")) o.getString("i") else null,
                     speedMbps = if (o.has("v")) o.getInt("v") else null,
-                    rssi = if (o.has("r")) o.getInt("r") else null
+                    rssi = if (o.has("r")) o.getInt("r") else null,
+                    extIp = if (o.has("x")) o.getString("x") else null,
+                    isp = if (o.has("p")) o.getString("p") else null,
+                    geo = if (o.has("g")) o.getString("g") else null
                 )
             }
         } catch (ex: Exception) {
@@ -76,6 +97,9 @@ object ConnectionEventLog {
             e.ip?.let { o.put("i", it) }
             e.speedMbps?.let { o.put("v", it) }
             e.rssi?.let { o.put("r", it) }
+            e.extIp?.let { o.put("x", it) }
+            e.isp?.let { o.put("p", it) }
+            e.geo?.let { o.put("g", it) }
             arr.put(o)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

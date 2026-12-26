@@ -210,6 +210,9 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.btnDetailCopyAll).setOnClickListener { copyAllDetailFields() }
         view.findViewById<View>(R.id.btnSettings).setOnClickListener { showSettings() }
         view.findViewById<View>(R.id.btnHistory).setOnClickListener { showHistory(null) }
+        view.findViewById<View>(R.id.btnSpeed).setOnClickListener { showSpeed() }
+        view.findViewById<View>(R.id.btnSpeedBack).setOnClickListener { hideSpeed() }
+        view.findViewById<View>(R.id.btnSpeedStop).setOnClickListener { speedCancel?.stop = true }
         applyScanUiVisibility()
         view.findViewById<View>(R.id.btnScanFast).setOnClickListener { triggerScan(AppSettings.ScanMode.FAST) }
         view.findViewById<View>(R.id.btnScanNormal).setOnClickListener { triggerScan(AppSettings.ScanMode.NORMAL) }
@@ -604,6 +607,7 @@ class OverlayService : Service() {
 
     private fun showSettings() {
         val view = overlayView ?: return
+        view.findViewById<View>(R.id.speedContainer).visibility = View.GONE
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
         view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
         view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
@@ -852,6 +856,7 @@ class OverlayService : Service() {
     }
 
     private fun dismissOverlay() {
+        speedCancel?.stop = true
         overlayView?.let {
             try {
                 windowManager.removeView(it)
@@ -1216,6 +1221,7 @@ class OverlayService : Service() {
                     addDetailRow(fieldsContainer, label, value)
                 }
                 addConnectionDurationRow(fieldsContainer, network.ssid)
+                addExtInfoRows(fieldsContainer, network.ssid, true)
             }
             network.isSaved -> {
                 addScanButtons(fieldsContainer, network.ssid, false)
@@ -1240,6 +1246,7 @@ class OverlayService : Service() {
                     snapshot?.dns1?.let { addDetailRow(fieldsContainer, getString(R.string.detail_dns1), it) }
                     snapshot?.dns2?.let { addDetailRow(fieldsContainer, getString(R.string.detail_dns2), it) }
                     snapshot?.linkSpeedMbps?.let { addDetailRow(fieldsContainer, getString(R.string.detail_speed), "$it Мбит/с") }
+                    addExtInfoRows(fieldsContainer, network.ssid, false)
                     addDetailRow(fieldsContainer, getString(R.string.detail_archived_title), getString(R.string.detail_archived_note))
                 } else {
                     addDetailRow(fieldsContainer, getString(R.string.detail_archived_title), getString(R.string.detail_archived_body))
@@ -1412,6 +1419,126 @@ class OverlayService : Service() {
     /** Откуда открыли историю: true — из деталей сети (назад вернёт к ним). */
     private var historyFromDetail = false
 
+    private var speedCancel: SpeedTest.Cancel? = null
+    private var speedRunning = false
+    private var speedServers: List<SpeedTest.Server>? = null
+
+    private fun addExtInfoRows(container: LinearLayout, ssid: String, connected: Boolean) {
+        val e = ConnectionEventLog.lastExt(this, ssid)
+        if (e?.extIp == null) {
+            if (connected) addDetailRow(container, getString(R.string.detail_ext_ip), getString(R.string.detail_ext_pending))
+            return
+        }
+        addDetailRow(container, getString(R.string.detail_ext_ip),
+            e.extIp + if (connected) "" else "  (" + formatDateTime(e.timestamp) + ")")
+        e.isp?.let { addDetailRow(container, getString(R.string.detail_ext_isp), it) }
+        e.geo?.let { addDetailRow(container, getString(R.string.detail_ext_geo), it) }
+    }
+
+    private fun showSpeed() {
+        val view = overlayView ?: return
+        listOf(R.id.recyclerNetworks, R.id.archiveContainer, R.id.networkDetailContainer, R.id.settingsContainer,
+            R.id.listsContainer, R.id.historyContainer, R.id.scannerContainer, R.id.scanListContainer,
+            R.id.scanViewContainer).forEach { view.findViewById<View>(it).visibility = View.GONE }
+        view.findViewById<View>(R.id.speedContainer).visibility = View.VISIBLE
+        view.findViewById<MaxHeightScrollView>(R.id.speedScroll).maxHeightPx =
+            (resources.displayMetrics.heightPixels * 0.35f).toInt()
+        val info = view.findViewById<TextView>(R.id.tvSpeedInfo)
+        val status = view.findViewById<TextView>(R.id.tvSpeedStatus)
+        val list = view.findViewById<LinearLayout>(R.id.speedServers)
+        if (!speedRunning) view.findViewById<TextView>(R.id.tvSpeedResult).text = ""
+        list.removeAllViews()
+        status.text = ""
+        val wifi = NetUtil.wifiNetwork(this)
+        if (wifi == null) { // не подключены — не пытаемся измерять «в пустоту»
+            info.text = getString(R.string.speed_no_wifi)
+            return
+        }
+        info.text = getString(R.string.speed_info_loading)
+        Thread {
+            val x = ExtInfoFetcher.fetch(wifi)
+            mainHandler.post {
+                info.text = if (x == null) getString(R.string.speed_info_fail) else
+                    getString(R.string.detail_ext_ip) + ": " + x.ip + "\n" + getString(R.string.detail_ext_isp) + ": " +
+                        (x.isp ?: "?") + "\n" + getString(R.string.detail_ext_geo) + ": " + (x.geo ?: "?")
+            }
+        }.start()
+        val cached = speedServers
+        if (cached != null) { renderSpeedServers(cached); return }
+        status.text = getString(R.string.speed_servers_loading)
+        Thread {
+            val l = try { SpeedTest.servers(wifi) } catch (_: Exception) { null }
+            mainHandler.post {
+                if (l == null || l.isEmpty()) status.text = getString(R.string.speed_servers_fail)
+                else { speedServers = l; renderSpeedServers(l) }
+            }
+        }.start()
+    }
+
+    private fun renderSpeedServers(l: List<SpeedTest.Server>) {
+        val view = overlayView ?: return
+        view.findViewById<TextView>(R.id.tvSpeedStatus).text = getString(R.string.speed_pick)
+        val list = view.findViewById<LinearLayout>(R.id.speedServers)
+        list.removeAllViews()
+        l.forEach { s ->
+            list.addView(TextView(this).apply {
+                text = s.name + (s.sponsor?.let { "\n  $it" } ?: "")
+                textSize = 13f
+                setTextColor(0xFFFFFFFF.toInt())
+                setPadding(8, 12, 8, 12)
+                setOnClickListener { startSpeedTest(s) }
+            })
+        }
+    }
+
+    private fun startSpeedTest(s: SpeedTest.Server) {
+        val view = overlayView ?: return
+        if (speedRunning) return
+        val status = view.findViewById<TextView>(R.id.tvSpeedStatus)
+        val result = view.findViewById<TextView>(R.id.tvSpeedResult)
+        val stop = view.findViewById<View>(R.id.btnSpeedStop)
+        val net = NetUtil.wifiNetwork(this)
+        if (net == null) { status.text = getString(R.string.speed_no_wifi); return }
+        val cancel = SpeedTest.Cancel()
+        speedCancel = cancel
+        speedRunning = true
+        stop.visibility = View.VISIBLE
+        result.text = s.name
+        Thread {
+            fun ui(t: String) = mainHandler.post { status.text = t }
+            fun res(t: String) = mainHandler.post { result.text = t }
+            try {
+                ui("Пинг…")
+                val p = SpeedTest.ping(net, s, cancel)
+                if (p == null) { ui(if (cancel.stop) "Остановлено" else "Сервер недоступен"); return@Thread }
+                val head = s.name + "\nПинг %.0f мс · джиттер %.1f мс".format(p.first, p.second)
+                res(head)
+                ui("Загрузка…")
+                val d = SpeedTest.download(net, s, 10, cancel) { v -> res(head + "\n↓ %.1f Мбит/с".format(v)) }
+                if (d == null) { ui("Остановлено или нет данных"); return@Thread }
+                val h2 = head + "\n↓ %.1f Мбит/с".format(d)
+                res(h2)
+                ui("Отдача…")
+                val u = SpeedTest.upload(net, s, 10, cancel) { v -> res(h2 + "\n↑ %.1f Мбит/с…".format(v)) }
+                if (u == null) { ui("Отдача: остановлено или нет данных"); return@Thread }
+                res(h2 + "\n↑ %.1f Мбит/с".format(u))
+                ui("Готово")
+            } catch (e: Exception) {
+                ui("Ошибка: ${e.message}")
+            } finally {
+                mainHandler.post { speedRunning = false; stop.visibility = View.GONE }
+            }
+        }.start()
+    }
+
+    private fun hideSpeed() {
+        val view = overlayView ?: return
+        speedCancel?.stop = true
+        view.findViewById<View>(R.id.speedContainer).visibility = View.GONE
+        view.findViewById<View>(R.id.recyclerNetworks).visibility = View.VISIBLE
+        updateArchive()
+    }
+
     private fun showHistory(ssid: String?) {
         val view = overlayView ?: return
         val container = view.findViewById<LinearLayout>(R.id.historyContainer)
@@ -1445,6 +1572,11 @@ class OverlayService : Service() {
                 e.rssi?.let { parts.add("$it дБм") }
                 e.speedMbps?.let { parts.add("$it Мбит/с") }
                 if (parts.isNotEmpty()) sb.append("\n").append(parts.joinToString(", "))
+                e.extIp?.let {
+                    sb.append("\nвнешний IP ").append(it)
+                    e.isp?.let { p -> sb.append(" · ").append(p) }
+                    e.geo?.let { g -> sb.append(" · ").append(g) }
+                }
             }
             list.addView(TextView(this).apply {
                 text = sb.toString()
@@ -1454,6 +1586,7 @@ class OverlayService : Service() {
             })
         }
 
+        view.findViewById<View>(R.id.speedContainer).visibility = View.GONE
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
         view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
         view.findViewById<View>(R.id.settingsContainer).visibility = View.GONE

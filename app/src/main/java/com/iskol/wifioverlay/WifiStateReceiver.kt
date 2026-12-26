@@ -52,6 +52,7 @@ class WifiStateReceiver : BroadcastReceiver() {
     }
 
     private fun recordDisconnection(context: Context) {
+        ExtInfoTracker.cancel()
         try { HostnameSpoofer.onDisconnected(context) } catch (_: Throwable) {}
         val ssid = ConnectionEventLog.getLastConnectedSsid(context) ?: return
         val last = ConnectionEventLog.readAll(context).lastOrNull()
@@ -108,6 +109,7 @@ class WifiStateReceiver : BroadcastReceiver() {
             )
         }
         ConnectionEventLog.setLastConnectedSsid(context, ssid)
+        ExtInfoTracker.onConnected(context, ssid, if (isDuplicate) lastEvent!!.timestamp else now)
 
         if (AppSettings.isConnectionLogEnabled(context) && !isDuplicate) {
             val timestamp = SimpleDateFormat("yyyy.MM.dd HH:mm:ss", Locale.getDefault()).format(now)
