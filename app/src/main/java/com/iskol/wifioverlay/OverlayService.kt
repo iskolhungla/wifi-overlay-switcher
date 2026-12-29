@@ -213,6 +213,8 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.btnSpeed).setOnClickListener { showSpeed() }
         view.findViewById<View>(R.id.btnSpeedBack).setOnClickListener { hideSpeed() }
         view.findViewById<View>(R.id.btnSpeedStop).setOnClickListener { speedCancel?.stop = true }
+        view.findViewById<View>(R.id.btnSpeedSort).setOnClickListener { sortSpeedServers() }
+        view.findViewById<View>(R.id.btnSpeedRefresh).setOnClickListener { loadSpeedServers(true) }
         applyScanUiVisibility()
         view.findViewById<View>(R.id.btnScanFast).setOnClickListener { triggerScan(AppSettings.ScanMode.FAST) }
         view.findViewById<View>(R.id.btnScanNormal).setOnClickListener { triggerScan(AppSettings.ScanMode.NORMAL) }
@@ -1463,31 +1465,92 @@ class OverlayService : Service() {
                         (x.isp ?: "?") + "\n" + getString(R.string.detail_ext_geo) + ": " + (x.geo ?: "?")
             }
         }.start()
-        val cached = speedServers
-        if (cached != null) { renderSpeedServers(cached); return }
+        loadSpeedServers(false)
+    }
+
+    private val speedPings = HashMap<String, Pair<Double, Double>?>()
+    private var speedSorted = false
+    private var pingGen = 0
+
+    private fun loadSpeedServers(force: Boolean) {
+        val view = overlayView ?: return
+        val status = view.findViewById<TextView>(R.id.tvSpeedStatus)
+        val wifi = NetUtil.wifiNetwork(this)
+        if (wifi == null) { status.text = getString(R.string.speed_no_wifi); return }
+        if (!force) speedServers?.let { renderSpeedServers(it); return }
+        pingGen++
         status.text = getString(R.string.speed_servers_loading)
         Thread {
-            val l = try { SpeedTest.servers(wifi) } catch (_: Exception) { null }
+            val l = try { SpeedTest.servers(this, wifi, force) } catch (_: Exception) { null }
             mainHandler.post {
                 if (l == null || l.isEmpty()) status.text = getString(R.string.speed_servers_fail)
-                else { speedServers = l; renderSpeedServers(l) }
+                else {
+                    speedServers = l
+                    if (force) { speedPings.clear(); speedSorted = false }
+                    renderSpeedServers(l)
+                }
             }
         }.start()
     }
 
-    private fun renderSpeedServers(l: List<SpeedTest.Server>) {
+    /** Пингует все серверы параллельно (4 коротких запроса каждый), затем сортирует по пингу. */
+    private fun sortSpeedServers() {
         val view = overlayView ?: return
-        view.findViewById<TextView>(R.id.tvSpeedStatus).text = getString(R.string.speed_pick)
+        val l = speedServers ?: return
+        if (speedRunning) return
+        val net = NetUtil.wifiNetwork(this) ?: return
+        val g = ++pingGen
+        val status = view.findViewById<TextView>(R.id.tvSpeedStatus)
+        speedPings.clear()
+        speedSorted = false
+        Thread {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(12)
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            l.forEach { s ->
+                pool.execute {
+                    if (g != pingGen) return@execute
+                    val r = try { SpeedTest.quickPing(net, s) } catch (_: Exception) { null }
+                    val n = done.incrementAndGet()
+                    mainHandler.post {
+                        if (g != pingGen) return@post
+                        speedPings[s.ping] = r
+                        status.text = "Проверка пинга: $n/${l.size}"
+                        if (n == l.size) { speedSorted = true; status.text = getString(R.string.speed_pick); renderSpeedServers(l) }
+                    }
+                }
+            }
+            pool.shutdown()
+        }.start()
+    }
+
+    private fun renderSpeedServers(l0: List<SpeedTest.Server>) {
+        val view = overlayView ?: return
+        if (view.findViewById<TextView>(R.id.tvSpeedStatus).text.toString().startsWith("Проверка").not())
+            view.findViewById<TextView>(R.id.tvSpeedStatus).text = getString(R.string.speed_pick)
         val list = view.findViewById<LinearLayout>(R.id.speedServers)
         list.removeAllViews()
+        val l = if (speedSorted) l0.sortedBy { speedPings[it.ping]?.first ?: Double.MAX_VALUE } else l0
         l.forEach { s ->
-            list.addView(TextView(this).apply {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(8, 12, 8, 12)
+                setOnClickListener { startSpeedTest(s) }
+            }
+            row.addView(TextView(this).apply {
                 text = s.name + (s.sponsor?.let { "\n  $it" } ?: "")
                 textSize = 13f
                 setTextColor(0xFFFFFFFF.toInt())
-                setPadding(8, 12, 8, 12)
-                setOnClickListener { startSpeedTest(s) }
-            })
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if (speedPings.containsKey(s.ping)) {
+                val p = speedPings[s.ping]
+                row.addView(TextView(this).apply {
+                    text = if (p == null) "—" else "%.0f мс (±%.0f)".format(p.first, p.second)
+                    textSize = 12f
+                    setTextColor(if (p == null) 0x80FFFFFF.toInt() else 0xFF81C784.toInt())
+                })
+            }
+            list.addView(row)
         }
     }
 
@@ -1533,6 +1596,7 @@ class OverlayService : Service() {
 
     private fun hideSpeed() {
         val view = overlayView ?: return
+        pingGen++
         speedCancel?.stop = true
         view.findViewById<View>(R.id.speedContainer).visibility = View.GONE
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.VISIBLE

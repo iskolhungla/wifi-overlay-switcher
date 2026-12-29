@@ -13,12 +13,27 @@ object NetUtil {
     fun wifiNetwork(context: Context): Network? {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         return try {
-            cm.allNetworks.firstOrNull { n ->
-                cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            }
+            cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let { isRealWifi(it) } == true }
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Настоящая Wi‑Fi сеть. У VPN‑сети в capabilities тоже стоит TRANSPORT_WIFI (наследуется от нижележащей),
+     * поэтому без проверки на VPN можно взять её — отсюда был чужой IP/гео и адрес туннеля 172.19.0.1.
+     */
+    fun isRealWifi(caps: NetworkCapabilities): Boolean =
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+
+    /** Локальный IPv4 именно Wi‑Fi интерфейса (не туннеля). */
+    fun wifiIpv4(context: Context): String? {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val n = wifiNetwork(context) ?: return null
+        return cm.getLinkProperties(n)?.linkAddresses
+            ?.firstOrNull { it.address is java.net.Inet4Address }?.address?.hostAddress
     }
 
     fun open(net: Network?, url: String): HttpURLConnection =

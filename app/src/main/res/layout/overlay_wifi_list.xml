@@ -1177,6 +1177,35 @@
             android:textColor="#FFD54F"
             android:visibility="gone" />
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnSpeedSort"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_cyan"
+                android:text="@string/speed_sort"
+                android:textAllCaps="false"
+                android:textColor="#4FC3F7" />
+
+            <Button
+                android:id="@+id/btnSpeedRefresh"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_cyan"
+                android:text="@string/speed_refresh"
+                android:textAllCaps="false"
+                android:textColor="#4FC3F7" />
+        </LinearLayout>
+
         <com.iskol.wifioverlay.MaxHeightScrollView
             android:id="@+id/speedScroll"
             android:layout_width="match_parent"

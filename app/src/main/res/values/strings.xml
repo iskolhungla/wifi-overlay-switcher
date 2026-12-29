@@ -136,4 +136,6 @@
     <string name="detail_ext_isp">Провайдер</string>
     <string name="detail_ext_geo">Гео</string>
     <string name="detail_ext_pending">ещё не определён — идут повторные попытки</string>
+    <string name="speed_sort">Сортировать</string>
+    <string name="speed_refresh">Обновить</string>
 </resources>

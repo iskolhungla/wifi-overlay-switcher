@@ -85,12 +85,13 @@ class WifiStateReceiver : BroadcastReceiver() {
         val rssi = scanEntry?.rssi ?: wifiManager.connectionInfo?.rssi?.takeIf { it > -127 }
 
         fun fmt(ip: Int?): String? = if (ip != null && ip != 0) Formatter.formatIpAddress(ip) else null
+        val localIp = NetUtil.wifiIpv4(context) ?: fmt(dhcp?.ipAddress)
 
         NetworkSnapshotStore.save(
             context, ssid,
             NetworkSnapshotStore.Snapshot(
                 connectedAt = now,
-                ip = fmt(dhcp?.ipAddress),
+                ip = localIp,
                 gateway = fmt(dhcp?.gateway),
                 dns1 = fmt(dhcp?.dns1),
                 dns2 = fmt(dhcp?.dns2),
@@ -105,7 +106,7 @@ class WifiStateReceiver : BroadcastReceiver() {
             ConnectionEventLog.addEvent(
                 context,
                 ConnectionEventLog.Entry(now, ssid, ConnectionEventLog.TYPE_CONNECTED, scanEntry?.frequency, width,
-                    fmt(dhcp?.ipAddress), linkSpeed?.takeIf { it > 0 }, rssi)
+                    localIp, linkSpeed?.takeIf { it > 0 }, rssi)
             )
         }
         ConnectionEventLog.setLastConnectedSsid(context, ssid)

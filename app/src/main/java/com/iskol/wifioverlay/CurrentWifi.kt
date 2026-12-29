@@ -31,7 +31,7 @@ object CurrentWifi {
         var ti: WifiInfo? = null
         for (n in cm.allNetworks) {
             val caps = cm.getNetworkCapabilities(n) ?: continue
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+            if (!NetUtil.isRealWifi(caps)) continue
             hasIp = cm.getLinkProperties(n)?.linkAddresses?.any { it.address is Inet4Address } == true
             ti = caps.transportInfo as? WifiInfo
             if (hasIp) break

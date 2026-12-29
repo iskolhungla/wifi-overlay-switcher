@@ -145,7 +145,7 @@ class WifiLogService : Service() {
             var ti: WifiInfo? = null
             for (n in cm.allNetworks) {
                 val caps = cm.getNetworkCapabilities(n) ?: continue
-                if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+                if (!NetUtil.isRealWifi(caps)) continue
                 ipStr = cm.getLinkProperties(n)?.linkAddresses
                     ?.firstOrNull { it.address is Inet4Address }?.address?.hostAddress
                 ti = caps.transportInfo as? WifiInfo

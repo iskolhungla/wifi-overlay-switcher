@@ -23,8 +23,52 @@ object SpeedTest {
         }
     }
 
-    fun servers(net: Network?): List<Server> {
-        val arr = JSONArray(NetUtil.getText(net, LIST_URL, 12000))
+    private const val PREFS = "wifi_overlay_speed"
+    private const val WEEK_MS = 7L * 24 * 3600 * 1000
+
+    /** Список серверов: из кэша, пока ему меньше недели; [force] — принудительно скачать заново. */
+    fun servers(context: android.content.Context, net: Network?, force: Boolean): List<Server> {
+        val sp = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val raw = sp.getString("list", null)
+        val at = sp.getLong("list_at", 0)
+        if (!force && raw != null && System.currentTimeMillis() - at < WEEK_MS) {
+            try { return parse(raw) } catch (_: Exception) {}
+        }
+        return try {
+            val fresh = NetUtil.getText(net, LIST_URL, 12000)
+            val l = parse(fresh)
+            if (l.isNotEmpty()) sp.edit().putString("list", fresh).putLong("list_at", System.currentTimeMillis()).apply()
+            l
+        } catch (e: Exception) {
+            // нет сети/сервис недоступен — лучше устаревший кэш, чем ничего
+            if (raw != null) parse(raw) else throw e
+        }
+    }
+
+    fun listAge(context: android.content.Context): Long =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getLong("list_at", 0)
+
+    /** Быстрый пинг для сортировки: 1 прогревочный запрос (рукопожатие) + 3 замера; (пинг, джиттер) мс. */
+    fun quickPing(net: Network?, s: Server): Pair<Double, Double>? {
+        val t = ArrayList<Double>()
+        for (i in 0 until 4) {
+            val st = System.nanoTime()
+            try {
+                val c = NetUtil.open(net, s.ping + "?r=" + Math.random())
+                c.connectTimeout = 2500; c.readTimeout = 2500
+                c.inputStream.use { it.readBytes() }
+                if (i > 0) t.add((System.nanoTime() - st) / 1e6)
+            } catch (_: Exception) {
+                if (i == 0) return null
+            }
+        }
+        if (t.isEmpty()) return null
+        val jitter = if (t.size > 1) t.zipWithNext { a, b -> Math.abs(a - b) }.average() else 0.0
+        return Pair(t.average(), jitter)
+    }
+
+    private fun parse(raw: String): List<Server> {
+        val arr = JSONArray(raw)
         val out = ArrayList<Server>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -51,7 +95,6 @@ object SpeedTest {
                 val c = NetUtil.open(net, s.ping + "?r=" + Math.random())
                 c.connectTimeout = 5000; c.readTimeout = 5000
                 c.inputStream.use { it.readBytes() }
-                c.disconnect()
                 t.add((System.nanoTime() - st) / 1e6)
             } catch (_: Exception) {
             }
