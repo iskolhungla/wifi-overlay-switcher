@@ -110,6 +110,7 @@ class WifiStateReceiver : BroadcastReceiver() {
             )
         }
         ConnectionEventLog.setLastConnectedSsid(context, ssid)
+        if (!isDuplicate) DeviceLocation.captureAsync(context, ssid, now)
         ExtInfoTracker.onConnected(context, ssid, if (isDuplicate) lastEvent!!.timestamp else now)
 
         if (AppSettings.isConnectionLogEnabled(context) && !isDuplicate) {

@@ -141,4 +141,7 @@
     <string name="open_on_map">📍 Открыть на карте</string>
     <string name="no_map_app">Не найдено приложение карт</string>
     <string name="detail_speedtest">Замер скорости</string>
+    <string name="open_on_map_device">📍 Моё место на карте</string>
+    <string name="open_on_map_ip">📍 Точка по IP провайдера на карте</string>
+    <string name="detail_devloc">Место подключения</string>
 </resources>

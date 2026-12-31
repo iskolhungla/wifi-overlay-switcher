@@ -807,8 +807,13 @@ class OverlayService : Service() {
         tv.text = "…"; et.setText(""); st.text = ""
         val mapBtn = view.findViewById<Button>(R.id.btnScanViewMap)
         val g = ConnectionEventLog.geoFor(this, e.ssid, e.time)
-        if (g?.lat != null && g.lon != null) {
+        if (g?.devLat != null && g.devLon != null) {
             mapBtn.visibility = View.VISIBLE
+            mapBtn.text = getString(R.string.open_on_map_device)
+            mapBtn.setOnClickListener { openMap(g.devLat, g.devLon, e.ssid) }
+        } else if (g?.lat != null && g.lon != null) {
+            mapBtn.visibility = View.VISIBLE
+            mapBtn.text = getString(R.string.open_on_map_ip)
             mapBtn.setOnClickListener { openMap(g.lat, g.lon, e.ssid) }
         } else mapBtn.visibility = View.GONE
         view.findViewById<View>(R.id.scanListContainer).visibility = View.GONE
@@ -1441,10 +1446,15 @@ class OverlayService : Service() {
             e.isp?.let { addDetailRow(container, getString(R.string.detail_ext_isp), it) }
             if (e.geo != null || e.lat != null) {
                 val hasMap = e.lat != null && e.lon != null
-                val row = addDetailRow(container, getString(R.string.detail_ext_geo),
-                    (e.geo ?: "%.4f, %.4f".format(e.lat, e.lon)) + if (hasMap) "\n" + getString(R.string.open_on_map) else "")
+                val row = addDetailRow(container, getString(R.string.detail_ext_geo) + " (по IP)",
+                    (e.geo ?: "%.4f, %.4f".format(e.lat, e.lon)) + if (hasMap) "\n" + getString(R.string.open_on_map_ip) else "")
                 if (hasMap) row.setOnClickListener { openMap(e.lat!!, e.lon!!, ssid) }
             }
+        }
+        ConnectionEventLog.readForSsid(this, ssid).firstOrNull { it.eventType == ConnectionEventLog.TYPE_CONNECTED && it.devLat != null }?.let { d ->
+            val row = addDetailRow(container, getString(R.string.detail_devloc),
+                "%.5f, %.5f (%s)\n".format(d.devLat, d.devLon, d.devNote ?: "") + getString(R.string.open_on_map_device))
+            row.setOnClickListener { openMap(d.devLat!!, d.devLon!!, ssid) }
         }
         ConnectionEventLog.lastSpeed(this, ssid)?.let { addDetailRow(container, getString(R.string.detail_speedtest), speedText(it) + "  (" + formatDateTime(it.timestamp) + ")") }
     }
@@ -1690,9 +1700,18 @@ class OverlayService : Service() {
                 textSize = 13f
                 setPadding(0, 6, 0, 6)
             })
+            if (connected && e.devLat != null && e.devLon != null) {
+                list.addView(TextView(this).apply {
+                    text = getString(R.string.open_on_map_device) + (e.devNote?.let { " ($it)" } ?: "")
+                    setTextColor(0xFF4FC3F7.toInt())
+                    textSize = 13f
+                    setPadding(0, 0, 0, 6)
+                    setOnClickListener { openMap(e.devLat, e.devLon, e.ssid) }
+                })
+            }
             if (connected && e.lat != null && e.lon != null) {
                 list.addView(TextView(this).apply {
-                    text = getString(R.string.open_on_map)
+                    text = getString(R.string.open_on_map_ip)
                     setTextColor(0xFF4FC3F7.toInt())
                     textSize = 13f
                     setPadding(0, 0, 0, 8)

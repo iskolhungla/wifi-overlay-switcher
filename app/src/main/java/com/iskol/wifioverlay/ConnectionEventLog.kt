@@ -34,7 +34,10 @@ object ConnectionEventLog {
         val testDl: Double? = null,
         val testUl: Double? = null,
         val testPing: Double? = null,
-        val testServer: String? = null
+        val testServer: String? = null,
+        val devLat: Double? = null,
+        val devLon: Double? = null,
+        val devNote: String? = null
     )
 
     @Synchronized
@@ -69,12 +72,21 @@ object ConnectionEventLog {
         return true
     }
 
+    @Synchronized
+    fun updateDevLoc(context: Context, ts: Long, ssid: String, fix: DeviceLocation.Fix) {
+        val events = readAll(context).toMutableList()
+        val i = events.indexOfLast { it.timestamp == ts && it.ssid == ssid && it.eventType == TYPE_CONNECTED }
+        if (i < 0) return
+        events[i] = events[i].copy(devLat = fix.lat, devLon = fix.lon, devNote = fix.note)
+        saveAll(context, events)
+    }
+
     fun lastSpeed(context: Context, ssid: String): Entry? =
         readForSsid(context, ssid).firstOrNull { it.eventType == TYPE_CONNECTED && it.testDl != null }
 
     /** Ближайшая к моменту [time] запись подключения к сети с координатами (для карты у истории сканов). */
     fun geoFor(context: Context, ssid: String, time: Long): Entry? {
-        val l = readForSsid(context, ssid).filter { it.eventType == TYPE_CONNECTED && it.lat != null && it.lon != null }
+        val l = readForSsid(context, ssid).filter { it.eventType == TYPE_CONNECTED && ((it.lat != null && it.lon != null) || it.devLat != null) }
         return l.firstOrNull { it.timestamp <= time } ?: l.lastOrNull()
     }
 
@@ -106,7 +118,10 @@ object ConnectionEventLog {
                     testDl = if (o.has("d")) o.getDouble("d") else null,
                     testUl = if (o.has("u")) o.getDouble("u") else null,
                     testPing = if (o.has("q")) o.getDouble("q") else null,
-                    testServer = if (o.has("m")) o.getString("m") else null
+                    testServer = if (o.has("m")) o.getString("m") else null,
+                    devLat = if (o.has("dla")) o.getDouble("dla") else null,
+                    devLon = if (o.has("dlo")) o.getDouble("dlo") else null,
+                    devNote = if (o.has("dn")) o.getString("dn") else null
                 )
             }
         } catch (ex: Exception) {
@@ -138,6 +153,9 @@ object ConnectionEventLog {
             e.testUl?.let { o.put("u", it) }
             e.testPing?.let { o.put("q", it) }
             e.testServer?.let { o.put("m", it) }
+            e.devLat?.let { o.put("dla", it) }
+            e.devLon?.let { o.put("dlo", it) }
+            e.devNote?.let { o.put("dn", it) }
             arr.put(o)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
