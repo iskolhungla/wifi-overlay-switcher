@@ -1048,6 +1048,17 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnScanViewMap"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_btn_cyan"
+            android:text="@string/open_on_map"
+            android:textAllCaps="false"
+            android:textColor="#4FC3F7"
+            android:visibility="gone" />
+
         <com.iskol.wifioverlay.MaxHeightScrollView
             android:id="@+id/scanViewScroll"
             android:layout_width="match_parent"

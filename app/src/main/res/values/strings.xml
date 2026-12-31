@@ -138,4 +138,7 @@
     <string name="detail_ext_pending">ещё не определён — идут повторные попытки</string>
     <string name="speed_sort">Сортировать</string>
     <string name="speed_refresh">Обновить</string>
+    <string name="open_on_map">📍 Открыть на карте</string>
+    <string name="no_map_app">Не найдено приложение карт</string>
+    <string name="detail_speedtest">Замер скорости</string>
 </resources>

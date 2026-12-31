@@ -28,7 +28,13 @@ object ConnectionEventLog {
         val rssi: Int? = null,
         val extIp: String? = null,
         val isp: String? = null,
-        val geo: String? = null
+        val geo: String? = null,
+        val lat: Double? = null,
+        val lon: Double? = null,
+        val testDl: Double? = null,
+        val testUl: Double? = null,
+        val testPing: Double? = null,
+        val testServer: String? = null
     )
 
     @Synchronized
@@ -48,8 +54,28 @@ object ConnectionEventLog {
         val events = readAll(context).toMutableList()
         val i = events.indexOfLast { it.timestamp == ts && it.ssid == ssid && it.eventType == TYPE_CONNECTED }
         if (i < 0) return
-        events[i] = events[i].copy(extIp = info.ip, isp = info.isp, geo = info.geo)
+        events[i] = events[i].copy(extIp = info.ip, isp = info.isp, geo = info.geo, lat = info.lat, lon = info.lon)
         saveAll(context, events)
+    }
+
+    /** Результат замера скорости — в запись текущего (последнего) подключения к [ssid]. */
+    @Synchronized
+    fun updateSpeed(context: Context, ssid: String, ping: Double?, dl: Double?, ul: Double?, server: String?): Boolean {
+        val events = readAll(context).toMutableList()
+        val i = events.indexOfLast { it.ssid == ssid }
+        if (i < 0 || events[i].eventType != TYPE_CONNECTED) return false // уже отключились — писать некуда
+        events[i] = events[i].copy(testDl = dl, testUl = ul, testPing = ping, testServer = server)
+        saveAll(context, events)
+        return true
+    }
+
+    fun lastSpeed(context: Context, ssid: String): Entry? =
+        readForSsid(context, ssid).firstOrNull { it.eventType == TYPE_CONNECTED && it.testDl != null }
+
+    /** Ближайшая к моменту [time] запись подключения к сети с координатами (для карты у истории сканов). */
+    fun geoFor(context: Context, ssid: String, time: Long): Entry? {
+        val l = readForSsid(context, ssid).filter { it.eventType == TYPE_CONNECTED && it.lat != null && it.lon != null }
+        return l.firstOrNull { it.timestamp <= time } ?: l.lastOrNull()
     }
 
     /** Последняя запись подключения к сети, где известен внешний IP. */
@@ -74,7 +100,13 @@ object ConnectionEventLog {
                     rssi = if (o.has("r")) o.getInt("r") else null,
                     extIp = if (o.has("x")) o.getString("x") else null,
                     isp = if (o.has("p")) o.getString("p") else null,
-                    geo = if (o.has("g")) o.getString("g") else null
+                    geo = if (o.has("g")) o.getString("g") else null,
+                    lat = if (o.has("la")) o.getDouble("la") else null,
+                    lon = if (o.has("lo")) o.getDouble("lo") else null,
+                    testDl = if (o.has("d")) o.getDouble("d") else null,
+                    testUl = if (o.has("u")) o.getDouble("u") else null,
+                    testPing = if (o.has("q")) o.getDouble("q") else null,
+                    testServer = if (o.has("m")) o.getString("m") else null
                 )
             }
         } catch (ex: Exception) {
@@ -100,6 +132,12 @@ object ConnectionEventLog {
             e.extIp?.let { o.put("x", it) }
             e.isp?.let { o.put("p", it) }
             e.geo?.let { o.put("g", it) }
+            e.lat?.let { o.put("la", it) }
+            e.lon?.let { o.put("lo", it) }
+            e.testDl?.let { o.put("d", it) }
+            e.testUl?.let { o.put("u", it) }
+            e.testPing?.let { o.put("q", it) }
+            e.testServer?.let { o.put("m", it) }
             arr.put(o)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

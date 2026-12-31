@@ -10,7 +10,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /** Внешний IP, провайдер и география — как их видит интернет из текущей Wi‑Fi сети. */
-data class ExtInfo(val ip: String, val isp: String?, val geo: String?)
+data class ExtInfo(val ip: String, val isp: String?, val geo: String?, val lat: Double? = null, val lon: Double? = null)
 
 object ExtInfoFetcher {
     private fun geo(vararg p: String?): String? =
@@ -25,7 +25,8 @@ object ExtInfoFetcher {
                 return ExtInfo(
                     o.getString("ip"),
                     c?.optString("isp")?.takeIf { it.isNotEmpty() } ?: c?.optString("org")?.takeIf { it.isNotEmpty() },
-                    geo(o.optString("city"), o.optString("region"), o.optString("country"))
+                    geo(o.optString("city"), o.optString("region"), o.optString("country")),
+                    o.optDouble("latitude").takeIf { !it.isNaN() }, o.optDouble("longitude").takeIf { !it.isNaN() }
                 )
             }
         } catch (_: Exception) {
@@ -35,7 +36,9 @@ object ExtInfoFetcher {
             if (o.optString("ip").isNotEmpty()) {
                 return ExtInfo(
                     o.getString("ip"), o.optString("org").takeIf { it.isNotEmpty() },
-                    geo(o.optString("city"), o.optString("region"), o.optString("country"))
+                    geo(o.optString("city"), o.optString("region"), o.optString("country")),
+                    o.optString("loc").split(",").getOrNull(0)?.toDoubleOrNull(),
+                    o.optString("loc").split(",").getOrNull(1)?.toDoubleOrNull()
                 )
             }
         } catch (_: Exception) {
@@ -45,7 +48,8 @@ object ExtInfoFetcher {
             if (o.optString("ip").isNotEmpty()) {
                 return ExtInfo(
                     o.getString("ip"), o.optString("org").takeIf { it.isNotEmpty() },
-                    geo(o.optString("city"), o.optString("region"), o.optString("country_name"))
+                    geo(o.optString("city"), o.optString("region"), o.optString("country_name")),
+                    o.optDouble("latitude").takeIf { !it.isNaN() }, o.optDouble("longitude").takeIf { !it.isNaN() }
                 )
             }
         } catch (_: Exception) {
