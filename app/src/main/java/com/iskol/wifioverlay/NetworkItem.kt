@@ -7,5 +7,6 @@ data class NetworkItem(
     val frequency: Int,
     val channelWidthMhz: Int?,
     val isConnected: Boolean,
-    val isSaved: Boolean
+    val isSaved: Boolean,
+    val isArchive: Boolean = false
 )

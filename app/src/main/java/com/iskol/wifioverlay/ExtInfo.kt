@@ -17,9 +17,25 @@ object ExtInfoFetcher {
         p.filterNotNull().map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ").ifEmpty { null }
 
     /** Пробуем несколько публичных HTTPS‑сервисов по очереди. null — интернета нет/все сервисы недоступны. */
+    /**
+     * Внешний IPv4 (у двойного стека обычные сервисы отвечают по IPv6). Эти хосты имеют только IPv4‑адреса.
+     * null — IPv4 нет (сеть только с IPv6) или сервисы недоступны.
+     */
+    private fun ipv4(net: Network?): String? =
+        listOf("https://api.ipify.org", "https://ipv4.icanhazip.com", "https://v4.ident.me").firstNotNullOfOrNull { u ->
+            try {
+                NetUtil.getText(net, u, 6000).trim().takeIf { Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(it) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    /** Пробуем несколько публичных HTTPS‑сервисов по очереди; адрес предпочитаем IPv4. */
     fun fetch(net: Network?): ExtInfo? {
+        val v4 = ipv4(net)
+        val p = v4?.let { "$it/" } ?: ""
         try {
-            val o = JSONObject(NetUtil.getText(net, "https://ipwho.is/"))
+            val o = JSONObject(NetUtil.getText(net, "https://ipwho.is/" + p))
             if (o.optBoolean("success", true) && o.optString("ip").isNotEmpty()) {
                 val c = o.optJSONObject("connection")
                 return ExtInfo(
@@ -32,7 +48,7 @@ object ExtInfoFetcher {
         } catch (_: Exception) {
         }
         try {
-            val o = JSONObject(NetUtil.getText(net, "https://ipinfo.io/json"))
+            val o = JSONObject(NetUtil.getText(net, "https://ipinfo.io/" + p + "json"))
             if (o.optString("ip").isNotEmpty()) {
                 return ExtInfo(
                     o.getString("ip"), o.optString("org").takeIf { it.isNotEmpty() },
@@ -44,7 +60,7 @@ object ExtInfoFetcher {
         } catch (_: Exception) {
         }
         try {
-            val o = JSONObject(NetUtil.getText(net, "https://ipapi.co/json/"))
+            val o = JSONObject(NetUtil.getText(net, "https://ipapi.co/" + p + "json/"))
             if (o.optString("ip").isNotEmpty()) {
                 return ExtInfo(
                     o.getString("ip"), o.optString("org").takeIf { it.isNotEmpty() },

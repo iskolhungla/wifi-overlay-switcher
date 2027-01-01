@@ -202,6 +202,7 @@ class OverlayService : Service() {
             onNetworkLongClick = { network -> showNetworkDetail(network) }
         )
         recycler.adapter = adapter
+        adapter.geoSaved = GeoPoints.ssids(this)
 
         view.findViewById<View>(R.id.btnClose).setOnClickListener { dismissOverlay() }
         view.findViewById<View>(R.id.btnRefresh).setOnClickListener { triggerScan() }
@@ -230,6 +231,13 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.btnScanViewBack).setOnClickListener { showScanList(scanListSsid, scanListFromDetail) }
         view.findViewById<View>(R.id.btnScanNoteSave).setOnClickListener { saveScanNote() }
         view.findViewById<View>(R.id.btnHistoryScans).setOnClickListener { showScanList(null, false) }
+        view.findViewById<View>(R.id.btnHistoryGeo).setOnClickListener { showGeoPoints(null, false) }
+        view.findViewById<View>(R.id.btnGeoBack).setOnClickListener { hideGeoPoints() }
+        view.findViewById<EditText>(R.id.etGeoSearch).addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { renderGeoPoints() }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
         view.findViewById<View>(R.id.btnOpenLists).setOnClickListener { showLists() }
         view.findViewById<View>(R.id.btnListsBack).setOnClickListener { hideLists() }
         view.findViewById<MaxHeightScrollView>(R.id.listsScroll).maxHeightPx =
@@ -415,7 +423,7 @@ class OverlayService : Service() {
         scroll.visibility = View.VISIBLE
         val now = System.currentTimeMillis()
         list.forEach { s ->
-            val item = NetworkItem(s.ssid, s.secured, s.rssi, s.frequency, s.widthMhz, false, knownSaved.contains(s.ssid))
+            val item = NetworkItem(s.ssid, s.secured, s.rssi, s.frequency, s.widthMhz, false, knownSaved.contains(s.ssid), true)
             val ch = if (s.frequency > 0) "канал ${NetworkAdapter.frequencyToChannel(s.frequency)}" else ""
             val w = s.widthMhz?.let { ", $it МГц" } ?: ""
             items.addView(TextView(this).apply {
@@ -609,6 +617,7 @@ class OverlayService : Service() {
 
     private fun showSettings() {
         val view = overlayView ?: return
+        view.findViewById<View>(R.id.geoContainer).visibility = View.GONE
         view.findViewById<View>(R.id.speedContainer).visibility = View.GONE
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
         view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
@@ -1226,6 +1235,7 @@ class OverlayService : Service() {
 
         title.text = network.ssid
         fieldsContainer.removeAllViews()
+        addGeoRows(fieldsContainer, network)
 
         when {
             network.isConnected -> {
@@ -1477,7 +1487,139 @@ class OverlayService : Service() {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             dismissOverlay()
         } catch (_: Exception) {
-            android.widget.Toast.makeText(this, getString(R.string.no_map_app), android.widget.Toast.LENGTH_LONG).show()
+            // нет приложения карт — открываем точку в браузере
+            try {
+                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=$lat,$lon"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                dismissOverlay()
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this, getString(R.string.no_map_app), android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // ---------- «Запомнить ГЕО точки» ----------
+    private var geoFilterSsid: String? = null
+    private var geoFromDetail = false
+
+    private fun addGeoRows(container: LinearLayout, network: NetworkItem) {
+        val mine = GeoPoints.all(this).filter { it.ssid == network.ssid }
+        if (mine.isNotEmpty()) {
+            addDetailRow(container, "Сохранённые точки (гео)",
+                "${mine.size}, последняя " + formatDateTime(mine.first().time)).setOnClickListener {
+                showGeoPoints(network.ssid, true)
+            }
+        }
+        if (network.isArchive) return // запоминаем только сети, обнаруженные прямо сейчас
+        val btn = Button(this).apply {
+            text = "📍 Запомнить ГЕО точки"
+            isAllCaps = false
+            setTextColor(0xFFFFD54F.toInt())
+            background = androidx.core.content.ContextCompat.getDrawable(this@OverlayService, R.drawable.bg_btn_yellow)
+        }
+        btn.setOnClickListener {
+            btn.isEnabled = false
+            btn.text = "Определяю место…"
+            Thread {
+                val fix = try { DeviceLocation.get(this) } catch (_: Throwable) { null }
+                val bssid = try {
+                    RootWifiControl.scanNetworks().filter { it.ssid == network.ssid }.maxByOrNull { it.rssi }?.bssid
+                        ?.takeIf { it.isNotEmpty() }
+                } catch (_: Throwable) { null }
+                if (fix != null) {
+                    val now = System.currentTimeMillis()
+                    GeoPoints.add(this, GeoPoints.Point(now, now, network.ssid, bssid, network.isSecured, network.level,
+                        network.frequency, network.channelWidthMhz, fix.lat, fix.lon, fix.note))
+                }
+                mainHandler.post {
+                    adapter.geoSaved = GeoPoints.ssids(this)
+                    adapter.notifyDataSetChanged()
+                    btn.isEnabled = true
+                    btn.text = if (fix != null) "✓ Запомнено (${fix.note}). Запомнить ещё раз" else "Место не определено — повторить"
+                }
+            }.start()
+        }
+        container.addView(btn)
+    }
+
+    private fun showGeoPoints(ssid: String?, fromDetail: Boolean) {
+        val view = overlayView ?: return
+        geoFilterSsid = ssid
+        geoFromDetail = fromDetail
+        view.findViewById<TextView>(R.id.tvGeoTitle).text =
+            if (ssid == null) "Сохранённые точки (гео)" else "Точки (гео): $ssid"
+        view.findViewById<EditText>(R.id.etGeoSearch).setText("")
+        view.findViewById<MaxHeightScrollView>(R.id.geoScroll).maxHeightPx =
+            (resources.displayMetrics.heightPixels * 0.45f).toInt()
+        listOf(R.id.recyclerNetworks, R.id.archiveContainer, R.id.networkDetailContainer, R.id.settingsContainer,
+            R.id.listsContainer, R.id.historyContainer, R.id.scannerContainer, R.id.scanListContainer,
+            R.id.scanViewContainer, R.id.speedContainer).forEach { view.findViewById<View>(it).visibility = View.GONE }
+        view.findViewById<View>(R.id.geoContainer).visibility = View.VISIBLE
+        renderGeoPoints()
+    }
+
+    private fun hideGeoPoints() {
+        val view = overlayView ?: return
+        view.findViewById<View>(R.id.geoContainer).visibility = View.GONE
+        if (geoFromDetail) view.findViewById<View>(R.id.networkDetailContainer).visibility = View.VISIBLE
+        else view.findViewById<View>(R.id.historyContainer).visibility = View.VISIBLE
+    }
+
+    private fun renderGeoPoints() {
+        val view = overlayView ?: return
+        val items = view.findViewById<LinearLayout>(R.id.geoItems)
+        val q = view.findViewById<EditText>(R.id.etGeoSearch).text.toString().trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        items.removeAllViews()
+        val list = GeoPoints.all(this).filter { p ->
+            (geoFilterSsid == null || p.ssid == geoFilterSsid) && run {
+                val hay = (p.ssid + " " + (p.bssid ?: "") + " " + p.note + " %.5f %.5f ".format(p.lat, p.lon) +
+                    formatDateTime(p.time) + " " + p.frequency + " " + (if (p.secured) "защищена" else "открытая")).lowercase()
+                q.all { hay.contains(it) }
+            }
+        }
+        if (list.isEmpty()) {
+            items.addView(TextView(this).apply {
+                text = "Нет сохранённых точек. Долгое нажатие на сеть → «Запомнить ГЕО точки»."
+                setTextColor(0x80FFFFFF.toInt()); textSize = 13f
+            })
+        }
+        list.forEach { p ->
+            val ch = if (p.frequency > 0) "канал ${NetworkAdapter.frequencyToChannel(p.frequency)}" else ""
+            val w = p.widthMhz?.let { ", $it МГц" } ?: ""
+            items.addView(TextView(this).apply {
+                text = "📍 ${p.ssid}  ·  " + formatDateTime(p.time) + "\n" +
+                    (p.bssid?.let { "$it · " } ?: "") + (if (p.secured) "защищена" else "открытая") + " · ${p.rssi} дБм · $ch$w\n" +
+                    "%.5f, %.5f (%s)".format(p.lat, p.lon, p.note)
+                textSize = 13f
+                setTextColor(0xFFFFFFFF.toInt())
+                setPadding(0, 10, 0, 2)
+            })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 8) }
+            actions.addView(TextView(this).apply {
+                text = "📍 На карте"
+                setTextColor(0xFF4FC3F7.toInt()); textSize = 13f
+                setPadding(0, 4, 24, 4)
+                setOnClickListener { openMap(p.lat, p.lon, p.ssid) }
+            })
+            var armed = false
+            actions.addView(TextView(this).apply {
+                text = "🗑 Удалить"
+                setTextColor(0xFFE57373.toInt()); textSize = 13f
+                setPadding(0, 4, 0, 4)
+                setOnClickListener {
+                    if (!armed) {
+                        armed = true; text = "Точно удалить?"
+                        mainHandler.postDelayed({ armed = false; text = "🗑 Удалить" }, 3000)
+                    } else {
+                        GeoPoints.remove(this@OverlayService, p.id)
+                        adapter.geoSaved = GeoPoints.ssids(this@OverlayService)
+                        adapter.notifyDataSetChanged()
+                        renderGeoPoints()
+                    }
+                }
+            })
+            items.addView(actions)
         }
     }
 
@@ -1485,7 +1627,7 @@ class OverlayService : Service() {
         val view = overlayView ?: return
         listOf(R.id.recyclerNetworks, R.id.archiveContainer, R.id.networkDetailContainer, R.id.settingsContainer,
             R.id.listsContainer, R.id.historyContainer, R.id.scannerContainer, R.id.scanListContainer,
-            R.id.scanViewContainer).forEach { view.findViewById<View>(it).visibility = View.GONE }
+            R.id.scanViewContainer, R.id.geoContainer).forEach { view.findViewById<View>(it).visibility = View.GONE }
         view.findViewById<View>(R.id.speedContainer).visibility = View.VISIBLE
         view.findViewById<MaxHeightScrollView>(R.id.speedScroll).maxHeightPx =
             (resources.displayMetrics.heightPixels * 0.35f).toInt()
@@ -1673,12 +1815,13 @@ class OverlayService : Service() {
                 textSize = 13f
             })
         }
+        val geoSet = GeoPoints.ssids(this)
         entries.forEach { e ->
             val connected = e.eventType == ConnectionEventLog.TYPE_CONNECTED
             val sb = StringBuilder()
             sb.append(if (connected) "▲ " else "▼ ")
             sb.append(formatDateTime(e.timestamp))
-            if (ssid == null) sb.append("  ").append(e.ssid)
+            if (ssid == null) sb.append("  ").append(if (geoSet.contains(e.ssid)) "📍 " else "").append(e.ssid)
             if (connected) {
                 val parts = mutableListOf<String>()
                 e.ip?.let { parts.add("IP $it") }
@@ -1720,6 +1863,7 @@ class OverlayService : Service() {
             }
         }
 
+        view.findViewById<View>(R.id.geoContainer).visibility = View.GONE
         view.findViewById<View>(R.id.speedContainer).visibility = View.GONE
         view.findViewById<View>(R.id.recyclerNetworks).visibility = View.GONE
         view.findViewById<View>(R.id.networkDetailContainer).visibility = View.GONE
@@ -1728,6 +1872,8 @@ class OverlayService : Service() {
         view.findViewById<View>(R.id.scannerContainer).visibility = View.GONE
         hideScanPanels(view)
         view.findViewById<View>(R.id.btnHistoryScans).visibility = if (ssid == null) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.btnHistoryGeo).visibility = if (ssid == null) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.geoContainer).visibility = View.GONE
         container.visibility = View.VISIBLE
     }
 

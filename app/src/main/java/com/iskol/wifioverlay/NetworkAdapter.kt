@@ -22,6 +22,9 @@ class NetworkAdapter(
         notifyDataSetChanged()
     }
 
+    /** SSID, для которых запомнена ГЕО точка — помечаем в списке. */
+    var geoSaved: Set<String> = emptySet()
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val view = LayoutInflater.from(parent.context)
             .inflate(R.layout.item_wifi_network, parent, false)
@@ -42,7 +45,7 @@ class NetworkAdapter(
         private val signalView = itemView.findViewById<ImageView>(R.id.ivSignal)
 
         fun bind(item: NetworkItem) {
-            ssidView.text = item.ssid
+            ssidView.text = (if (geoSaved.contains(item.ssid)) "📍 " else "") + item.ssid
             ssidView.setTextColor(
                 if (item.isSaved) 0xFF66BB6A.toInt() else 0xFFFFFFFF.toInt()
             )
